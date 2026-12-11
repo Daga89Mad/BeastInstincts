@@ -1,0 +1,231 @@
+fileFormatVersion: 2
+guid: 6cbb5b8f66fc0e849b6fbf67846cf198
+ModelImporter:
+  serializedVersion: 24300
+  internalIDToNameTable: []
+  externalObjects: {}
+  materials:
+    materialImportMode: 0
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+    searchTexturesGlobally: 0
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: 0
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 2
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importPhysicalCameras: 1
+    importVisibility: 1
+    importBlendShapes: 1
+    importCameras: 0
+    importLights: 0
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+  referencedClips: []
+  importAnimation: 1
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton:
+    - name: SirFluffington(Clone)
+      parentName: 
+      position: {x: 0, y: 0, z: 0}
+      rotation: {x: 0, y: 0, z: 0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Armature
+      parentName: SirFluffington(Clone)
+      position: {x: -0, y: 0, z: 0}
+      rotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071068}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Hips
+      parentName: Armature
+      position: {x: -0.0030153543, y: -0.27996218, z: 0.50738704}
+      rotation: {x: 0.70710677, y: -0, z: -0, w: 0.7071069}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Spine
+      parentName: Hips
+      position: {x: -0, y: 0.15155661, z: 0}
+      rotation: {x: -0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Chest
+      parentName: Spine
+      position: {x: -0, y: 0.18541878, z: 0}
+      rotation: {x: -0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Neck
+      parentName: Chest
+      position: {x: -0, y: 0.24225265, z: 0}
+      rotation: {x: -0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Head
+      parentName: Neck
+      position: {x: -0, y: 0.11366749, z: 0}
+      rotation: {x: -0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Shoulder.L
+      parentName: Chest
+      position: {x: -0, y: 0.18541896, z: 0}
+      rotation: {x: -0.56263316, y: 0.42830345, z: 0.4283032, w: 0.5626335}
+      scale: {x: 0.99999976, y: 1, z: 1.0000002}
+    - name: UpperArm.L
+      parentName: Shoulder.L
+      position: {x: 0.0000000017245461, y: 0.30582145, z: 0.0000000057331127}
+      rotation: {x: 0.067217626, y: -0.55054814, z: -0.08524222, w: -0.8277152}
+      scale: {x: 0.9999999, y: 0.9999999, z: 0.9999999}
+    - name: LowerArm.L
+      parentName: UpperArm.L
+      position: {x: -0, y: 0.25649127, z: -0.000000007683411}
+      rotation: {x: -0.00000005960463, y: 0.00000005960463, z: -0.000000044703473, w: 1}
+      scale: {x: 1, y: 1.0000006, z: 1.0000007}
+    - name: Hand.L
+      parentName: LowerArm.L
+      position: {x: 0.000000059604645, y: 0.17954385, z: 0.000000011175871}
+      rotation: {x: -0.000000029802322, y: 0.000000029802308, z: 0.000000104308114, w: 1}
+      scale: {x: 1.0000006, y: 1.0000006, z: 1.0000004}
+    - name: Shoulder.R
+      parentName: Chest
+      position: {x: -0, y: 0.19976836, z: 0}
+      rotation: {x: -0.5513026, y: -0.44279286, z: -0.44279286, w: 0.55130255}
+      scale: {x: 1.0000002, y: 1.0000004, z: 1.0000002}
+    - name: UpperArm.R
+      parentName: Shoulder.R
+      position: {x: -0.000000033477036, y: 0.3018939, z: -7.4455175e-10}
+      rotation: {x: 0.1054738, y: 0.5689146, z: 0.110401474, w: -0.80809844}
+      scale: {x: 1.0000001, y: 1.0000011, z: 1.0000006}
+    - name: LowerArm.R
+      parentName: UpperArm.R
+      position: {x: -0.000000014901161, y: 0.25272965, z: 0.000000033760443}
+      rotation: {x: -0.000000089406946, y: -0.00000005960463, z: 0.000000089406946, w: 1}
+      scale: {x: 1.0000002, y: 1.0000011, z: 1.0000014}
+    - name: Hand.R
+      parentName: LowerArm.R
+      position: {x: -0.000000044703484, y: 0.1769107, z: 0.000000037718564}
+      rotation: {x: 0.00000026822084, y: 0.00000026822084, z: -0.000000119209254, w: 1}
+      scale: {x: 1.0000005, y: 1.0000008, z: 1.0000012}
+    - name: UpperLeg.L
+      parentName: Hips
+      position: {x: -0.118711144, y: 0, z: -0.21331707}
+      rotation: {x: 0.9999553, y: -0.0090481695, z: 0.00074885396, w: 0.0026431077}
+      scale: {x: 1, y: 1.0000005, z: 0.99999315}
+    - name: LowerLeg.L
+      parentName: UpperLeg.L
+      position: {x: -0.000000007450581, y: 0.23047066, z: -0.0000000018626451}
+      rotation: {x: 0.16439904, y: -0, z: -0, w: 0.986394}
+      scale: {x: 1, y: 1.0000014, z: 1.0000013}
+    - name: Foot.L
+      parentName: LowerLeg.L
+      position: {x: -0, y: 0.23047088, z: 0.000000007450581}
+      rotation: {x: -0.6950438, y: 0.0031838135, z: -0.008502559, w: 0.71891016}
+      scale: {x: 1, y: 0.9999981, z: 1.000003}
+    - name: UpperLeg.R
+      parentName: Hips
+      position: {x: 0.12474185, y: 0, z: -0.18311204}
+      rotation: {x: 0.9999212, y: 0.011037842, z: -0.00091351685, w: 0.0059195147}
+      scale: {x: 1, y: 1.0000005, z: 1.0000093}
+    - name: LowerLeg.R
+      parentName: UpperLeg.R
+      position: {x: -0, y: 0.23047061, z: 0.0000000018626451}
+      rotation: {x: 0.16439886, y: -0, z: -0, w: 0.9863939}
+      scale: {x: 1, y: 1.0000001, z: 1.0000002}
+    - name: Foot.R
+      parentName: LowerLeg.R
+      position: {x: -0, y: 0.23047057, z: 0.000000007450581}
+      rotation: {x: -0.6926665, y: -0.00388388, z: 0.010372268, w: 0.72117305}
+      scale: {x: 1, y: 1.0000032, z: 0.99999744}
+    - name: Outfit_CyberBunny
+      parentName: SirFluffington(Clone)
+      position: {x: -0, y: 0, z: 0}
+      rotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071068}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Outfit_Ronin
+      parentName: SirFluffington(Clone)
+      position: {x: -0, y: 0, z: 0}
+      rotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071068}
+      scale: {x: 1, y: 1, z: 1}
+    - name: SirFluffington
+      parentName: SirFluffington(Clone)
+      position: {x: -0, y: 0, z: 0}
+      rotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071068}
+      scale: {x: 1, y: 1, z: 1}
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 3
+  humanoidOversampling: 1
+  avatarSetup: 1
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  importBlendShapeDeformPercent: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

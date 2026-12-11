@@ -1,0 +1,401 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace Underveil.CoopBoard.Combat
+{
+    /// <summary>
+    /// Interfaz del combate contra el jefe (se crea por código al arrancar):
+    ///  · Menú moderno a la derecha: Atacar, Defender, Habilidad (deshabilitada) y Huir.
+    ///  · Barra de vida del jefe arriba, banner central de acciones y tarjetas de vida de los jugadores.
+    ///  · Números de daño flotantes sobre los personajes y el jefe.
+    /// </summary>
+    public class BossBattleUI : MonoBehaviour
+    {
+        public Color neonA = new Color(0.75f, 0.25f, 1f);
+        public Color neonB = new Color(0.2f, 0.85f, 1f);
+        public Color danger = new Color(1f, 0.2f, 0.3f);
+
+        public event Action<CombatAction> OnActionChosen;
+
+        private Canvas _canvas;
+        private RectTransform _root, _menu, _cards;
+        private CanvasGroup _menuGroup;
+        private RectTransform _bossFill;
+        private TMP_Text _bossLabel, _banner, _status, _round, _playerTrayLabel, _bossTrayLabel;
+        private readonly Dictionary<string, (RectTransform fill, TMP_Text label, Image frame)> _cardsById =
+            new Dictionary<string, (RectTransform, TMP_Text, Image)>();
+        private Camera _cam;
+        private Coroutine _bannerCo;
+
+        private static readonly Color Glass = new Color(0.05f, 0.03f, 0.1f, 0.86f);
+
+        public void Build(Camera cam)
+        {
+            _cam = cam;
+            var go = new GameObject("BossBattleCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            go.transform.SetParent(transform, false);
+            _canvas = go.GetComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 10;
+            var sc = go.GetComponent<CanvasScaler>();
+            sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            sc.referenceResolution = new Vector2(1920, 1080);
+            sc.matchWidthOrHeight = 0.5f;
+            _root = (RectTransform)go.transform;
+
+            if (FindAnyObjectByType<EventSystem>() == null)
+            {
+                var es = new GameObject("EventSystem", typeof(EventSystem));
+#if ENABLE_INPUT_SYSTEM
+                es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+#else
+                es.AddComponent<StandaloneInputModule>();
+#endif
+            }
+
+            // Ronda + estado (arriba a la izquierda)
+            _round = Label(_root, "Round", "RONDA 1", 40, TextAlignmentOptions.TopLeft, neonB, FontStyles.Bold);
+            Place(_round.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -30), new Vector2(400, 60));
+            _status = Label(_root, "Status", "", 30, TextAlignmentOptions.TopLeft, new Color(1, 1, 1, 0.85f));
+            _status.textWrappingMode = TextWrappingModes.Normal;
+            Place(_status.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -85), new Vector2(760, 90));
+
+            // Vida del jefe (arriba en el centro)
+            var bar = Panel(_root, "BossBar", Glass);
+            Place(bar, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(-420, -30), new Vector2(840, 64));
+            bar.gameObject.AddComponent<Outline>().effectColor = danger;
+            _bossFill = Panel(bar, "Fill", danger);
+            Stretch(_bossFill, new Vector2(6, 6), new Vector2(-6, -6));
+            _bossLabel = Label(bar, "Label", "JEFE", 30, TextAlignmentOptions.Center, Color.white, FontStyles.Bold);
+            Stretch(_bossLabel.rectTransform, Vector2.zero, Vector2.zero);
+
+            // Banner central
+            _banner = Label(_root, "Banner", "", 64, TextAlignmentOptions.Center, Color.white, FontStyles.Bold);
+            Place(_banner.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-700, 120), new Vector2(1400, 110));
+            _banner.textWrappingMode = TextWrappingModes.Normal;
+            _banner.enableAutoSizing = true; _banner.fontSizeMin = 36; _banner.fontSizeMax = 64;
+            _banner.outlineWidth = 0.2f;
+            _banner.outlineColor = new Color(0, 0, 0, 0.9f);
+            _banner.alpha = 0;
+
+            // Etiquetas de las bandejas de dados
+            _playerTrayLabel = Label(_root, "PlayerDiceLabel", "", 30, TextAlignmentOptions.Center, neonB, FontStyles.Bold);
+            Place(_playerTrayLabel.rectTransform, new Vector2(0.45f, 0), new Vector2(0.45f, 0), new Vector2(-400, 290), new Vector2(800, 50));
+            _bossTrayLabel = Label(_root, "BossDiceLabel", "", 30, TextAlignmentOptions.Center, danger, FontStyles.Bold);
+            Place(_bossTrayLabel.rectTransform, new Vector2(0.45f, 1), new Vector2(0.45f, 1), new Vector2(-400, -150), new Vector2(800, 50));
+
+            // Tarjetas de jugadores (abajo a la izquierda)
+            _cards = new GameObject("Cards", typeof(RectTransform)).GetComponent<RectTransform>();
+            _cards.SetParent(_root, false);
+            Place(_cards, new Vector2(0, 0), new Vector2(0, 0), new Vector2(30, 290), new Vector2(420, 260));
+            var vl = _cards.gameObject.AddComponent<VerticalLayoutGroup>();
+            vl.spacing = 12; vl.childControlHeight = false; vl.childForceExpandHeight = false; vl.childAlignment = TextAnchor.LowerLeft;
+
+            BuildMenu();
+            BuildContinue();
+        }
+
+        // ───────────── Menú ─────────────
+
+        private const float MenuW = 440f, MenuH = 640f;
+        private static readonly Vector2 MenuPos = new Vector2(-MenuW - 28f, -MenuH * 0.5f);
+        private static Sprite RoundSp => UiKit.Round;
+        private static Sprite PillSp => UiKit.Pill;
+        private static Image RoundImg(RectTransform rt, Sprite sp, float ppuMul = 1f) => UiKit.RoundImg(rt, sp, ppuMul);
+
+        private void BuildMenu()
+        {
+
+            _menu = new GameObject("ActionMenu", typeof(RectTransform)).GetComponent<RectTransform>();
+            _menu.SetParent(_root, false);
+            _menu.anchorMin = _menu.anchorMax = new Vector2(1, 0.5f);
+            _menu.pivot = Vector2.zero;
+            _menuGroup = _menu.gameObject.AddComponent<CanvasGroup>();
+
+            // Halo exterior + cristal
+            var glow = Panel(_menu, "Glow", new Color(neonA.r, neonA.g, neonA.b, 0.18f));
+            Stretch(glow, new Vector2(-10, -10), new Vector2(10, 10));
+            RoundImg(glow, RoundSp, 0.8f).raycastTarget = false;
+            var glass = Panel(_menu, "Glass", new Color(0.04f, 0.03f, 0.09f, 0.9f));
+            Stretch(glass, Vector2.zero, Vector2.zero);
+            RoundImg(glass, RoundSp);
+            var edge = glass.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(neonA.r, neonA.g, neonA.b, 0.55f);
+            edge.effectDistance = new Vector2(1.5f, -1.5f);
+
+            // Cabecera
+            var kicker = Label(_menu, "Kicker", "TU TURNO", 22, TextAlignmentOptions.Left, neonB, FontStyles.Bold);
+            kicker.characterSpacing = 18;
+            Place(kicker.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(34, -58), new Vector2(-30, -26), true);
+            var title = Label(_menu, "Title", "Elige tu acción", 40, TextAlignmentOptions.Left, Color.white, FontStyles.Bold);
+            Place(title.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(34, -108), new Vector2(-30, -58), true);
+            var line = Panel(_menu, "Line", neonA);
+            Place(line, new Vector2(0, 1), new Vector2(0, 1), new Vector2(34, -122), new Vector2(110, -118), true);
+            RoundImg(line, PillSp, 4f);
+
+            float y = -142;
+            MenuButton("Atacar", "5 dados de combate", DiceFaceArt.IconSprite(DieFace.Sword, Color.white), new Color(1f, 0.32f, 0.35f), CombatAction.Attack, true, ref y);
+            MenuButton("Defender", "5 dados de combate", DiceFaceArt.IconSprite(DieFace.Shield, Color.white), neonB, CombatAction.Defend, true, ref y);
+            MenuButton("Habilidad", "Próximamente", DiceFaceArt.BoltSprite(Color.white), new Color(1f, 0.8f, 0.3f), CombatAction.Skill, false, ref y);
+            MenuButton("Huir", "3 dados de huida", DiceFaceArt.IconSprite(DieFace.Run, Color.white), new Color(0.35f, 1f, 0.55f), CombatAction.Flee, true, ref y);
+            ShowMenu(false, true);
+        }
+
+        private void MenuButton(string text, string sub, Sprite icon, Color accent, CombatAction action, bool enabled, ref float y)
+        {
+            const float h = 104f;
+            var rt = Panel(_menu, "Btn_" + text, Color.white);
+            Place(rt, new Vector2(0, 1), new Vector2(1, 1), new Vector2(22, y - h), new Vector2(-22, y), true);
+            y -= h + 14f;
+            var frame = RoundImg(rt, RoundSp, 1.3f);   // el propio botón hace de borde
+            frame.color = new Color(accent.r, accent.g, accent.b, enabled ? 0.35f : 0.1f);
+            var fill = Panel(rt, "Fill", enabled ? new Color(accent.r * 0.16f + 0.06f, accent.g * 0.16f + 0.05f, accent.b * 0.16f + 0.1f, 1f)
+                                                  : new Color(0.1f, 0.1f, 0.13f, 0.9f));
+            Stretch(fill, new Vector2(2, 2), new Vector2(-2, -2));
+            var img = RoundImg(fill, RoundSp, 1.3f);
+            img.raycastTarget = false;
+
+            var btn = rt.gameObject.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;   // la animación la hace MenuButtonFx
+            btn.interactable = enabled;
+            if (enabled) btn.onClick.AddListener(() => OnActionChosen?.Invoke(action));
+            var fx = rt.gameObject.AddComponent<MenuButtonFx>();
+            fx.button = btn;
+            fx.background = img;
+            fx.accent = accent;
+            fx.border = frame;
+            btn.targetGraphic = frame;
+
+            // Insignia con el icono
+            var badge = Panel(rt, "Badge", enabled ? accent : new Color(0.35f, 0.35f, 0.4f));
+            Place(badge, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, -36), new Vector2(88, 36), true);
+            RoundImg(badge, RoundSp, 1.6f).raycastTarget = false;
+            var ic = new GameObject("Icon", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            ic.SetParent(badge, false);
+            Stretch(ic, new Vector2(12, 12), new Vector2(-12, -12));
+            var ii = ic.GetComponent<Image>();
+            ii.sprite = icon; ii.raycastTarget = false; ii.preserveAspect = true;
+            ii.color = enabled ? new Color(0.05f, 0.03f, 0.08f) : new Color(0.15f, 0.15f, 0.18f);
+
+            var t = Label(rt, "Text", text.ToUpper(), 34, TextAlignmentOptions.BottomLeft, enabled ? Color.white : new Color(1, 1, 1, 0.35f), FontStyles.Bold);
+            t.characterSpacing = 4;
+            Place(t.rectTransform, new Vector2(0, 0.5f), new Vector2(1, 1), new Vector2(108, -2), new Vector2(-56, -14), true);
+            var s = Label(rt, "Sub", sub, 22, TextAlignmentOptions.TopLeft, new Color(1, 1, 1, enabled ? 0.55f : 0.25f));
+            Place(s.rectTransform, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(108, 14), new Vector2(-56, -2), true);
+
+            if (enabled)
+            {
+                var chev = Label(rt, "Chevron", "›", 54, TextAlignmentOptions.Center, accent, FontStyles.Bold);
+                Place(chev.rectTransform, new Vector2(1, 0), new Vector2(1, 1), new Vector2(-56, 0), new Vector2(-14, 0), true);
+                fx.chevron = chev.rectTransform;
+            }
+            else
+            {
+                var pill = Panel(rt, "Soon", new Color(1f, 0.8f, 0.3f, 0.18f));
+                Place(pill, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-104, -16), new Vector2(-18, 16), true);
+                RoundImg(pill, PillSp, 1f).raycastTarget = false;
+                var pt = Label(pill, "Text", "PRONTO", 18, TextAlignmentOptions.Center, new Color(1f, 0.8f, 0.3f), FontStyles.Bold);
+                Stretch(pt.rectTransform, Vector2.zero, Vector2.zero);
+            }
+        }
+
+        public void ShowMenu(bool show, bool instant = false)
+        {
+            StartCoroutine(FadeMenu(show, instant));
+        }
+
+        private IEnumerator FadeMenu(bool show, bool instant)
+        {
+            _menuGroup.interactable = show;
+            _menuGroup.blocksRaycasts = show;
+            float from = _menuGroup.alpha, to = show ? 1f : 0f;
+            if (!instant)
+                for (float t = 0; t < 1f; t += Time.deltaTime / 0.25f)
+                {
+                    float k = Mathf.SmoothStep(0, 1, t);
+                    _menuGroup.alpha = Mathf.Lerp(from, to, k);
+                    SetMenuRect(1f - _menuGroup.alpha);
+                    yield return null;
+                }
+            _menuGroup.alpha = to;
+            SetMenuRect(show ? 0f : 1f);
+        }
+
+        private void SetMenuRect(float hidden)
+        {
+            _menu.anchoredPosition = MenuPos + Vector2.right * hidden * 80f;
+            _menu.sizeDelta = new Vector2(MenuW, MenuH);
+        }
+
+        // ───────────── Botón Continuar ─────────────
+
+        private RectTransform _continue;
+        private bool _continuePressed;
+
+        private void BuildContinue()
+        {
+            _continue = Panel(_root, "ContinueButton", new Color(neonA.r, neonA.g, neonA.b, 0.95f));
+            _continue.anchorMin = _continue.anchorMax = new Vector2(0.45f, 0);
+            _continue.pivot = new Vector2(0.5f, 0);
+            _continue.anchoredPosition = new Vector2(0, 40);
+            _continue.sizeDelta = new Vector2(340, 84);
+            var img = RoundImg(_continue, RoundSp, 1.4f);
+            var b = _continue.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() => _continuePressed = true);
+            var fx = _continue.gameObject.AddComponent<MenuButtonFx>();
+            fx.button = b; fx.background = img; fx.accent = Color.white; fx.pulse = true;
+            var t = Label(_continue, "Text", "CONTINUAR  ›", 34, TextAlignmentOptions.Center, Color.white, FontStyles.Bold);
+            t.characterSpacing = 6;
+            Stretch(t.rectTransform, Vector2.zero, Vector2.zero);
+            _continue.gameObject.SetActive(false);
+        }
+
+        /// <summary>Muestra "Continuar" y espera a que el jugador lo pulse.</summary>
+        public IEnumerator WaitForContinue()
+        {
+            _continuePressed = false;
+            _continue.gameObject.SetActive(true);
+            _continue.SetAsLastSibling();
+            while (!_continuePressed) yield return null;
+            _continue.gameObject.SetActive(false);
+        }
+
+        // ───────────── Datos ─────────────
+
+        public void SetRound(int r) => _round.text = $"RONDA {r}";
+        public void SetStatus(string s) => _status.text = s;
+        public void SetPlayerTrayLabel(string s) => _playerTrayLabel.text = s;
+        public void SetBossTrayLabel(string s) => _bossTrayLabel.text = s;
+
+        public void SetBoss(string name, int hp, int max)
+        {
+            _bossFill.anchorMax = new Vector2(max > 0 ? Mathf.Clamp01((float)hp / max) : 0f, 1f);
+            _bossLabel.text = $"{name.ToUpper()}   {hp} / {max}";
+        }
+
+        public void SetFighter(string id, string name, int hp, int max, bool local, bool fled)
+        {
+            if (!_cardsById.TryGetValue(id, out var card))
+            {
+                var rt = Panel(_cards, "Card_" + id, Glass);
+                rt.sizeDelta = new Vector2(420, 76);
+                var frame = rt.GetComponent<Image>();
+                rt.gameObject.AddComponent<Outline>().effectColor = local ? neonB : neonA;
+                var bg = Panel(rt, "Bg", new Color(0.2f, 0.05f, 0.08f, 1f));
+                Place(bg, new Vector2(0, 0), new Vector2(1, 0), new Vector2(14, 12), new Vector2(-14, 32), true);
+                var fill = Panel(bg, "Fill", new Color(0.3f, 0.95f, 0.45f));
+                Stretch(fill, Vector2.zero, Vector2.zero);
+                var label = Label(rt, "Name", name, 26, TextAlignmentOptions.TopLeft, Color.white, FontStyles.Bold);
+                Place(label.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -40), new Vector2(-10, -6), true);
+                card = (fill, label, frame);
+                _cardsById[id] = card;
+            }
+            float k = max > 0 ? Mathf.Clamp01((float)hp / max) : 0;
+            card.fill.anchorMax = new Vector2(k, 1);
+            card.fill.GetComponent<Image>().color = Color.Lerp(danger, new Color(0.3f, 0.95f, 0.45f), k);
+            string state = fled ? "  · HUYÓ" : hp <= 0 ? "  · K.O." : "";
+            card.label.text = $"{name}{(local && name != "Tú" ? " (tú)" : "")}   {hp}/{max}{state}";
+            card.frame.color = hp <= 0 || fled ? new Color(0.05f, 0.03f, 0.08f, 0.5f) : Glass;
+        }
+
+        public void HighlightFighter(string id)
+        {
+            foreach (var kv in _cardsById)
+                kv.Value.frame.transform.localScale = kv.Key == id ? Vector3.one * 1.06f : Vector3.one;
+        }
+
+        // ───────────── Banner y textos flotantes ─────────────
+
+        public void Banner(string text, Color color, float seconds = 1.4f)
+        {
+            if (_bannerCo != null) StopCoroutine(_bannerCo);
+            _bannerCo = StartCoroutine(BannerRoutine(text, color, seconds));
+        }
+
+        private IEnumerator BannerRoutine(string text, Color color, float seconds)
+        {
+            _banner.text = text;
+            _banner.color = color;
+            for (float t = 0; t < 1f; t += Time.deltaTime / 0.15f)
+            {
+                _banner.alpha = t;
+                _banner.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.3f, 1f, t);
+                yield return null;
+            }
+            _banner.alpha = 1; _banner.rectTransform.localScale = Vector3.one;
+            yield return new WaitForSeconds(seconds);
+            for (float t = 1; t > 0f; t -= Time.deltaTime / 0.25f) { _banner.alpha = t; yield return null; }
+            _banner.alpha = 0;
+        }
+
+        /// <summary>Número flotante sobre un punto del mundo (daño, "¡BLOQUEADO!", etc.).</summary>
+        public void Float(Vector3 world, string text, Color color, float size = 56)
+        {
+            var t = Label(_root, "Float", text, size, TextAlignmentOptions.Center, color, FontStyles.Bold);
+            t.outlineWidth = 0.25f; t.outlineColor = Color.black;
+            t.rectTransform.sizeDelta = new Vector2(500, 90);
+            StartCoroutine(FloatRoutine(t, world));
+        }
+
+        private IEnumerator FloatRoutine(TMP_Text t, Vector3 world)
+        {
+            float life = 1.4f;
+            for (float a = 0; a < life; a += Time.deltaTime)
+            {
+                var sp = _cam.WorldToScreenPoint(world + Vector3.up * a * 0.8f);
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, sp, null, out var lp);
+                t.rectTransform.anchoredPosition = lp;
+                t.rectTransform.anchorMin = t.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                t.alpha = a < life - 0.4f ? 1f : (life - a) / 0.4f;
+                t.rectTransform.localScale = Vector3.one * (a < 0.12f ? Mathf.Lerp(1.6f, 1f, a / 0.12f) : 1f);
+                yield return null;
+            }
+            Destroy(t.gameObject);
+        }
+
+        // ───────────── Utilidades ─────────────
+
+        private static RectTransform Panel(Transform parent, string name, Color c)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.color = c;
+            return (RectTransform)go.transform;
+        }
+
+        private static TextMeshProUGUI Label(Transform parent, string name, string text, float size, TextAlignmentOptions align, Color c, FontStyles style = FontStyles.Normal)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(parent, false);
+            var t = go.GetComponent<TextMeshProUGUI>();
+            t.text = text; t.fontSize = size; t.alignment = align; t.color = c; t.fontStyle = style;
+            t.raycastTarget = false;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Ellipsis;
+            return t;
+        }
+
+        /// <summary>Coloca un rect con anclas; si 'offsets' es true, pos/size son offsetMin/offsetMax.</summary>
+        private static void Place(RectTransform rt, Vector2 aMin, Vector2 aMax, Vector2 pos, Vector2 size, bool offsets = false)
+        {
+            rt.anchorMin = aMin; rt.anchorMax = aMax;
+            if (offsets) { rt.offsetMin = pos; rt.offsetMax = size; return; }
+            rt.pivot = new Vector2(0, 1);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+        }
+
+        private static void Stretch(RectTransform rt, Vector2 offMin, Vector2 offMax)
+        {
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = offMin; rt.offsetMax = offMax;
+        }
+    }
+}

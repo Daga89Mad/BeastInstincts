@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 57304c3e39c6ae74ea694353d64d6f42, type: 3}
+  m_Name: Family_Canidae
+  m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.FamilyDefinition
+  family: 1
+  displayName: "C\xE1nidos"
+  description: Leales y tenaces. Fuertes en grupo.
+  themeColor: {r: 0.9, g: 0.7, b: 0.35, a: 1}
+  models:
+  - {fileID: 11400000, guid: 0f0cbb2176f6a0e48b732b5b10512caa, type: 2}
+  equipment:
+  - {fileID: 11400000, guid: 961b67bccd5580240961a38285246550, type: 2}
+  - {fileID: 11400000, guid: 72482617c4000f345b686a3dcfbf70ff, type: 2}
+  - {fileID: 11400000, guid: 0d72ed3b8cf00474fad6011ad37c7533, type: 2}
+  - {fileID: 11400000, guid: 80c788b918386974dac8854ceef607f4, type: 2}
+  - {fileID: 11400000, guid: 3f81c340eb0a07f47b87b4e8adecc9f3, type: 2}
+  - {fileID: 11400000, guid: 18df4fb3f01e03b4790ce1ba2eb4801c, type: 2}
+  - {fileID: 11400000, guid: 679f6a6802f517c4ba269d62d8337b58, type: 2}
+  - {fileID: 11400000, guid: 98c0bd8ec326b184f98de5d31fe93800, type: 2}
+  - {fileID: 11400000, guid: 2badfb5a0bb859d438f8a0ce19f45ed7, type: 2}
+  - {fileID: 11400000, guid: 0919254dc50a95445afe7d7ccc730ac1, type: 2}
+  - {fileID: 11400000, guid: d5d1989069241af4ea0ea85a19703d41, type: 2}
+  - {fileID: 11400000, guid: 54a20b543fce8b547b08856e6bd4ee85, type: 2}
+  - {fileID: 11400000, guid: 50ffecf6d7db304408a51e02aa6fc547, type: 2}
+  - {fileID: 11400000, guid: e5004c52f1454a94e8c5be279c469761, type: 2}
