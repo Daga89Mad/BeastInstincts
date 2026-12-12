@@ -5,7 +5,8 @@ copiadas de Underveil con todas sus dependencias (scripts, prefabs, materiales, 
 texturas, animaciones y ScriptableObjects).
 
 ## Escenas
-- `Assets/Underveil/CoopBoard/Scenes/CoopDungeon3D.unity`: tablero 3D por turnos (principal).
+- `Assets/Underveil/CharacterCreation/Scenes/CharacterCreation.unity`: creación de personaje (escena inicial). Al confirmar entra en `CoopDungeon3D`.
+- `Assets/Underveil/CoopBoard/Scenes/CoopDungeon3D.unity`: tablero 3D por turnos, usa el personaje creado.
 - `Assets/Underveil/Coop/Scenes/CoopDungeon.unity`: versión 2D del tablero.
 
 Las salas extra del tablero 3D (BossRoom3D, RectRoom3D, StairsRoom3D...) se generan desde
