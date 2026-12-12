@@ -24,7 +24,10 @@ Versión Unity de la pantalla de login de WarZero (`lib/views/loginBody.dart` + 
 
 1. Descarga el Firebase Unity SDK (https://firebase.google.com/download/unity) e importa
    `FirebaseAuth.unitypackage` y `FirebaseFirestore.unitypackage`
-   (Assets > Import Package > Custom Package). Hasta que estén importados, los scripts no compilan.
+   (Assets > Import Package > Custom Package).
+   Después añade el símbolo `BEAST_FIREBASE` en Project Settings > Player > Scripting Define Symbols
+   (Android e iOS). Es el mismo que usa el administrador de personajes; sin él, la pantalla
+   se ve pero avisa de que Firebase no está activado.
 2. En Firebase Console > Authentication > Método de inicio de sesión, activa **Correo electrónico/contraseña** y **Anónimo**.
 3. En Firestore, reglas mínimas para el perfil:
    ```

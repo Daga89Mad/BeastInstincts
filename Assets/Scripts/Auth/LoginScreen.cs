@@ -106,7 +106,7 @@ namespace BeastInstincts.Auth
             // Firebase guarda la sesión en el dispositivo: si el jugador marcó
             // "Recuérdame" y la sesión sigue viva, se entra sin pedir nada.
             if (entrarAutomaticamente && PlayerPrefs.GetInt(KeyRecordar, 0) == 1 &&
-                _auth.UsuarioActual != null && !_auth.EsInvitado)
+                _auth.HaySesion && !_auth.EsInvitado)
             {
                 IrAlJuego();
             }

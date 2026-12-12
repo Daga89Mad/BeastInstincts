@@ -9,7 +9,14 @@
 // ficheros google-services.json / GoogleService-Info.plist dentro de Assets/.
 // En Firebase Console hay que activar los proveedores "Correo/contraseña" y
 // "Anónimo".
+//
+// Todo el código de Firebase se compila solo con el símbolo de scripting
+// BEAST_FIREBASE (Project Settings > Player > Scripting Define Symbols), el
+// mismo que usa el administrador de personajes. Sin él se usa una versión
+// vacía que avisa de que Firebase no está configurado, así el proyecto
+// compila aunque todavía no se haya importado el SDK.
 
+#if BEAST_FIREBASE
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -38,6 +45,7 @@ namespace BeastInstincts.Auth
 
         public bool Listo { get; private set; }
         public FirebaseUser UsuarioActual => _auth?.CurrentUser;
+        public bool HaySesion => UsuarioActual != null;
         public bool EsInvitado => UsuarioActual != null && UsuarioActual.IsAnonymous;
 
         // ───────────────────────────────────────────────────────────
@@ -314,3 +322,36 @@ namespace BeastInstincts.Auth
         }
     }
 }
+#else
+using System;
+using System.Threading.Tasks;
+
+namespace BeastInstincts.Auth
+{
+    public class AuthException : Exception
+    {
+        public AuthException(string mensaje) : base(mensaje) { }
+    }
+
+    /// Versión sin Firebase: importa el SDK y añade BEAST_FIREBASE para activarlo.
+    public class FirebaseAuthService
+    {
+        const string SinFirebase =
+            "Firebase no está activado. Importa FirebaseAuth y FirebaseFirestore y añade el símbolo BEAST_FIREBASE.";
+
+        static FirebaseAuthService _instancia;
+        public static FirebaseAuthService Instancia => _instancia ??= new FirebaseAuthService();
+
+        public bool Listo => false;
+        public bool HaySesion => false;
+        public bool EsInvitado => false;
+
+        public Task InicializarAsync() => throw new AuthException(SinFirebase);
+        public Task IniciarSesionAsync(string email, string password) => throw new AuthException(SinFirebase);
+        public Task RegistrarAsync(string email, string password, string alias) => throw new AuthException(SinFirebase);
+        public Task EntrarComoInvitadoAsync() => throw new AuthException(SinFirebase);
+        public Task EnviarRecuperacionPasswordAsync(string email) => throw new AuthException(SinFirebase);
+        public void CerrarSesion() { }
+    }
+}
+#endif
