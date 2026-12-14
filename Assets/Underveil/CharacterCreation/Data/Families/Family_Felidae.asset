@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 57304c3e39c6ae74ea694353d64d6f42, type: 3}
+  m_Name: Family_Felidae
+  m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.FamilyDefinition
+  family: 0
+  displayName: Felinos
+  description: "\xC1giles y sigilosos. Maestros del sigilo."
+  themeColor: {r: 0.85, g: 0.55, b: 0.25, a: 1}
+  models:
+  - {fileID: 11400000, guid: 6536ee49bcc4c3046a28e811b586619a, type: 2}
+  equipment:
+  - {fileID: 11400000, guid: 79e9fc44561178a4bab6e1ab1cab9a02, type: 2}
+  - {fileID: 11400000, guid: b7068090961196042a1ae189633aae0b, type: 2}
+  - {fileID: 11400000, guid: 92a18c3a3ce6bf74c8008dbd4d003677, type: 2}
+  - {fileID: 11400000, guid: caf1cdd3eb2c4b248acbf85c66f5122c, type: 2}
+  - {fileID: 11400000, guid: ed22f785e06cb4f4eb5a623cbc9c10c3, type: 2}
+  - {fileID: 11400000, guid: a28e9acb32276f94fafdae2cab5f966a, type: 2}
+  - {fileID: 11400000, guid: 9a685a60db61c5c44923327fe71799ab, type: 2}
+  - {fileID: 11400000, guid: 14825424a943beb4a907f7c641dde9f2, type: 2}
+  - {fileID: 11400000, guid: cb280d763a1c12b42b41e91ea157fcc1, type: 2}
+  - {fileID: 11400000, guid: c7b06ae7c2922f84298bccbf9915186d, type: 2}
+  - {fileID: 11400000, guid: 4fa2280dc5a7f624ba618953851fe6c1, type: 2}
+  - {fileID: 11400000, guid: ca86f8c0871ce5c46a84a648b3c27439, type: 2}
+  - {fileID: 11400000, guid: 5304d5f36a4a0de41bac3a1da90fbb91, type: 2}
+  - {fileID: 11400000, guid: c4f4fe98031fc444183838fb54ad87f2, type: 2}

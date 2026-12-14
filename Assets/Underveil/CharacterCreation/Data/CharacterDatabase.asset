@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2bce1d71ed791324e9365200a3b20521, type: 3}
+  m_Name: CharacterDatabase
+  m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.CharacterDatabase
+  families:
+  - {fileID: 11400000, guid: a2a0e8b146340ff438658a306d48dcf8, type: 2}
+  - {fileID: 11400000, guid: 69680c3dd1bb72c478b76a6db2d3b2bd, type: 2}
+  - {fileID: 11400000, guid: 1362d2ce90f009447afaeb8f072528a4, type: 2}
+  - {fileID: 11400000, guid: c9925f7dfd5fb1f4f932a367b175dc09, type: 2}
+  - {fileID: 11400000, guid: 32aeb799d7acb5a4c8416ff84db23e18, type: 2}
+  - {fileID: 11400000, guid: 679644a43077df94392bbc8debeb9d9c, type: 2}

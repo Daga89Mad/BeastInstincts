@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Partidas cooperativas por turnos asíncronos
+    match /coopMatches/{matchId} {
+      allow read: if request.auth != null;
+
+      // Crear la partida: el creador solo puede meterse a sí mismo
+      allow create: if request.auth != null
+        && request.resource.data.players.keys().hasOnly([request.auth.uid])
+        && request.resource.data.requiredPlayers == 2;
+
+      // Actualizar: cada jugador solo toca su propia entrada players.{uid}
+      // y la partida nunca supera los 2 jugadores
+      allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
+        && request.resource.data.players.diff(resource.data.players).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.players.size() <= resource.data.requiredPlayers
+        // no se puede "adelantar" más de una ronda de golpe
+        && request.resource.data.players[request.auth.uid].lastEndedRound
+             <= (request.auth.uid in resource.data.players
+                   ? resource.data.players[request.auth.uid].lastEndedRound + 1
+                   : 1000000);
+
+      allow delete: if false;
+    }
+  }
+}

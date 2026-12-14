@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 72c3f5bf37fdd904faf85880d0265283, type: 3}
+  m_Name: Item_Felidae_eclipse_edge
+  m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
+  id: felidae.eclipse_edge
+  displayName: Eclipse Edge
+  family: 0
+  slot: 3
+  prefab: {fileID: 323178658376666405, guid: 8ec5091ede30179489e96372841a48ac, type: 3}
+  materialOverride: {fileID: 0}
+  childName: 
+  skinnedVariants: []
+  fitMode: 0
+  fitReferenceMin: {x: 0, y: 0, z: 0}
+  fitReferenceMax: {x: 1, y: 1, z: 1}
+  fitPadding: {x: 1.12, y: 1.05, z: 1.35}
+  positionOffset: {x: 0, y: 0, z: 0}
+  rotationOffset: {x: 0, y: 0, z: 0}
+  scaleMultiplier: 1

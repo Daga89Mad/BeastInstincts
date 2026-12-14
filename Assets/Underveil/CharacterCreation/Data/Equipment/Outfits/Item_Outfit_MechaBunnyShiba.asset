@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 72c3f5bf37fdd904faf85880d0265283, type: 3}
+  m_Name: Item_Outfit_MechaBunnyShiba
+  m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
+  id: outfit.mechabunnyshiba
+  displayName: Traje Mecha Bunny
+  family: 1
+  slot: 0
+  stage: 0
+  prefab: {fileID: 0}
+  materialOverride: {fileID: 2100000, guid: d232d4f3e2b0fd84482d493d861fc61a, type: 2}
+  childName: Outfit_MechaBunnyShibaFull
+  skinnedVariants: []
+  fitMode: 3
+  fitReferenceMin: {x: 0, y: 0, z: 0}
+  fitReferenceMax: {x: 1, y: 1, z: 1}
+  fitPadding: {x: 1.12, y: 1.05, z: 1.35}
+  positionOffset: {x: 0, y: 0, z: 0}
+  rotationOffset: {x: 0, y: 0, z: 0}
+  scaleMultiplier: 1

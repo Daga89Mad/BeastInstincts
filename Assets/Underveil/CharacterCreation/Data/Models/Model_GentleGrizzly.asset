@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a234fc832d9261c49b3b5b98aa9265b4, type: 3}
+  m_Name: Model_GentleGrizzly
+  m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.CharacterModelDefinition
+  id: ursidae.gentlegrizzly
+  displayName: Gentle Grizzly
+  family: 2
+  evolution: {fileID: 0}
+  isEvolution: 0
+  prefab: {fileID: 2310304253116734347, guid: d8998a022c714084c8ece440305fdb39, type: 3}
+  targetHeight: 1.8
+  yawOffset: 0
+  colorVariants:
+  - id: original
+    displayName: Original
+    swatchColor: {r: 0.475, g: 0.3125, b: 0.1875, a: 1}
+    material: {fileID: 2100000, guid: d7b4b30b96c2d414a91e58fb731a17c7, type: 2}
+  - id: sombra
+    displayName: Sombra
+    swatchColor: {r: 0.2375, g: 0.15625, b: 0.103125006, a: 1}
+    material: {fileID: 2100000, guid: 70f1e71a32c3b2a4f90c4c6038cddb2a, type: 2}
+  - id: dorado
+    displayName: Dorado
+    swatchColor: {r: 0.475, g: 0.25625, b: 0.09375, a: 1}
+    material: {fileID: 2100000, guid: 81dad6923f454ba419c5c55d5b43e9e3, type: 2}
+  - id: escarcha
+    displayName: Escarcha
+    swatchColor: {r: 0.37049997, g: 0.275, b: 0.1875, a: 1}
+    material: {fileID: 2100000, guid: 543b37add4c4bd64b9756f0561b1af92, type: 2}
+  - id: brasa
+    displayName: Brasa
+    swatchColor: {r: 0.475, g: 0.1875, b: 0.09375, a: 1}
+    material: {fileID: 2100000, guid: c433bb00f2b53f04bbf2addf9b9e75b8, type: 2}
+  bodyRegionMin: {x: 0.02, y: 0.3, z: 0.26}
+  bodyRegionMax: {x: 0.98, y: 0.55, z: 0.99}
+  itemFits: []
+  anchors:
+  - slot: 1
+    normalizedPosition: {x: 0.5, y: 0.97, z: 0.5}
+    localEuler: {x: 0, y: 0, z: 0}
+    scale: 1
+  - slot: 0
+    normalizedPosition: {x: 0.5, y: 0.55, z: 0.5}
+    localEuler: {x: 0, y: 0, z: 0}
+    scale: 1
+  - slot: 2
+    normalizedPosition: {x: 0.5, y: 0.02, z: 0.5}
+    localEuler: {x: 0, y: 0, z: 0}
+    scale: 1
+  - slot: 3
+    normalizedPosition: {x: 0.92, y: 0.45, z: 0.6}
+    localEuler: {x: 0, y: 0, z: 0}
+    scale: 1
