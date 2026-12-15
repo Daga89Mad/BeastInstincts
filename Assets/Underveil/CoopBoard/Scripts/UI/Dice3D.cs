@@ -72,10 +72,25 @@ namespace Underveil.CoopBoard
         /// <summary>Devuelve true si el toque ha caído sobre el dado (y lo lanza si se puede).</summary>
         public bool HandleTap(Vector2 screen)
         {
-            var ray = cam.ScreenPointToRay(screen);
-            if (!_col.Raycast(ray, out _, distance * 3f)) return false;
+            if (!HitTest(screen)) return false;
             Roll();
             return true;
+        }
+
+        /// <summary>
+        /// ¿Cae este punto de pantalla sobre el dado? Se mide en la propia pantalla (círculo alrededor
+        /// del centro proyectado), así no depende de la física, de las capas ni de cuándo se sincronizan
+        /// los colliders con el Transform. El raycast al collider queda solo como respaldo.
+        /// </summary>
+        public bool HitTest(Vector2 screen)
+        {
+            if (cam == null || !isActiveAndEnabled) return false;
+            var center = cam.WorldToScreenPoint(transform.position);
+            if (center.z <= 0f) return false;
+            var edge = cam.WorldToScreenPoint(transform.position + cam.transform.right * size * 0.8f);
+            float radius = Mathf.Max(Vector2.Distance(center, edge), 24f);
+            if (Vector2.Distance(screen, center) <= radius) return true;
+            return _col != null && _col.Raycast(cam.ScreenPointToRay(screen), out _, distance * 3f);
         }
 
         public void Roll()

@@ -67,6 +67,8 @@ namespace Underveil.CoopBoard
         {
             EnsureDoors();   // antes de crear el servicio: el compañero simulado usa este mismo mapa
             dice.OnRolled += OnDiceRolled;
+            // El dado se lanza al empezar la pulsación (no al soltar), sin depender de la UI ni del arrastre
+            cameraRig.pressInterceptor = screen => dice.Interactable && dice.HandleTap(screen);
             BuildActionPanel();
             endTurnButton.onClick.AddListener(EndTurn);
 
@@ -191,7 +193,6 @@ namespace Underveil.CoopBoard
             RefreshElevatorButtons();
             }
             if (!cameraRig.TryGetTap(out var screen)) return;
-            if (dice.HandleTap(screen)) return;                  // el toque era para el dado
             if (CurrentPhase != Phase.ChoosingTile && CurrentPhase != Phase.ReadyToEnd) return;
             if (!board.ScreenToCell(cameraRig.Cam, screen, out var cell)) return;
             if (!board.IsHighlighted(cell)) return;
