@@ -85,6 +85,15 @@ namespace Underveil.CoopBoard
         /// <summary>True durante un frame cuando el jugador toca (sin arrastrar) fuera de la UI.</summary>
         public bool TryGetTap(out Vector2 screen) { screen = _tapPos; return _tapThisFrame; }
 
+        /// <summary>
+        /// Se consulta al empezar cada pulsación. Si devuelve true, la pulsación es para otra cosa
+        /// (p. ej. el dado) y la cámara no la usa: ni arrastre ni toque. No mira si hay UI encima.
+        /// </summary>
+        public System.Func<Vector2, bool> pressInterceptor;
+
+        /// <summary>Píxeles que puede moverse el dedo y que siga contando como toque (crece con la resolución).</summary>
+        private float TapSlop => Mathf.Max(tapMaxPixels, Mathf.Min(Screen.width, Screen.height) * 0.025f);
+
         private void Update()
         {
             _tapThisFrame = false;
@@ -148,6 +157,12 @@ namespace Underveil.CoopBoard
             }
             _lastPinch = 0;
 
+            if (down && pressInterceptor != null && pressInterceptor(p0))
+            {
+                _pressing = false; _dragging = false;
+                return;
+            }
+
             if (down)
             {
                 _pressing = true; _dragging = false;
@@ -161,7 +176,7 @@ namespace Underveil.CoopBoard
 
             if (_pressing && held && !_overUI)
             {
-                if (!_dragging && Vector2.Distance(p0, _pressPos) > tapMaxPixels) _dragging = true;
+                if (!_dragging && Vector2.Distance(p0, _pressPos) > TapSlop) _dragging = true;
                 if (_dragging)
                 {
                     Vector3 a = GroundPoint(_lastPos), b = GroundPoint(p0);
