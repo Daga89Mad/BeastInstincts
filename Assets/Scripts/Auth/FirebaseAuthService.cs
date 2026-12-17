@@ -62,7 +62,7 @@ namespace BeastInstincts.Auth
                 throw new AuthException($"No se pudo iniciar Firebase ({estado}).");
 
             _auth = FirebaseAuth.DefaultInstance;
-            _db = FirebaseFirestore.DefaultInstance;
+            _db = BeastFirestore.Instancia;
             Listo = true;
         }
 
@@ -79,7 +79,7 @@ namespace BeastInstincts.Auth
                 try
                 {
                     // Cuentas cuyo registro se quedó a medias (Auth sí, perfil no).
-                    var perfil = await Perfil(user.UserId).GetSnapshotAsync();
+                    var perfil = await ConLimite(Perfil(user.UserId).GetSnapshotAsync());
                     if (!perfil.Exists)
                     {
                         var alias = (user.DisplayName ?? "").Trim();
@@ -112,12 +112,12 @@ namespace BeastInstincts.Auth
                 {
                     var cred = EmailAuthProvider.GetCredential(email, password);
                     var vinculado = (await actual.LinkWithCredentialAsync(cred)).User;
-                    await Perfil(vinculado.UserId).SetAsync(new Dictionary<string, object>
+                    await ConLimite(Perfil(vinculado.UserId).SetAsync(new Dictionary<string, object>
                     {
                         { "alias", aliasFinal },
                         { "invitado", false },
                         { "fechaRegistro", FieldValue.ServerTimestamp },
-                    }, SetOptions.MergeAll);
+                    }, SetOptions.MergeAll));
                     await PonerNombreAsync(vinculado, aliasFinal);
                     return vinculado;
                 }
@@ -158,7 +158,7 @@ namespace BeastInstincts.Auth
             try { user = (await _auth.SignInWithEmailAndPasswordAsync(email, password)).User; }
             catch { return null; }
 
-            var snap = await Perfil(user.UserId).GetSnapshotAsync();
+            var snap = await ConLimite(Perfil(user.UserId).GetSnapshotAsync());
             if (snap.Exists)
             {
                 // La cuenta está completa: no es un registro a medias.
@@ -181,7 +181,7 @@ namespace BeastInstincts.Auth
             try
             {
                 var user = (await _auth.SignInAnonymouslyAsync()).User;
-                var snap = await ConTokenNuevoAsync(user, () => Perfil(user.UserId).GetSnapshotAsync());
+                var snap = await ConTokenNuevoAsync(user, () => ConLimite(Perfil(user.UserId).GetSnapshotAsync()));
                 if (!snap.Exists)
                 {
                     var uid = user.UserId;
@@ -239,7 +239,7 @@ namespace BeastInstincts.Auth
                 { "experiencia", 0 },
                 { "fechaRegistro", FieldValue.ServerTimestamp },
             };
-            await ConTokenNuevoAsync(user, async () => { await Perfil(user.UserId).SetAsync(datos); return true; });
+            await ConTokenNuevoAsync(user, async () => { await ConLimite(Perfil(user.UserId).SetAsync(datos)); return true; });
         }
 
         static async Task<T> ConTokenNuevoAsync<T>(FirebaseUser user, Func<Task<T>> op)
@@ -249,8 +249,9 @@ namespace BeastInstincts.Auth
             foreach (var ms in esperas)
             {
                 if (ms > 0) await Task.Delay(ms);
-                try { await user.TokenAsync(true); } catch { /* se reintenta igual */ }
+                try { await ConLimite(user.TokenAsync(true), 8); } catch { /* se reintenta igual */ }
                 try { return await op(); }
+                catch (AuthException) { throw; }
                 catch (Exception e)
                 {
                     ultimo = e;
@@ -267,6 +268,31 @@ namespace BeastInstincts.Auth
         {
             try { await user.UpdateUserProfileAsync(new UserProfile { DisplayName = alias }); }
             catch { /* no es crítico */ }
+        }
+
+        // ───────────────────────────────────────────────────────────
+        // LÍMITE DE TIEMPO
+        // ───────────────────────────────────────────────────────────
+
+        const string SinFirestore =
+            "No se pudo conectar con la base de datos. Comprueba que Firestore está creado " +
+            "en Firebase Console (base de datos \"" + BeastFirestore.BaseDeDatos + "\") y que tienes conexión.";
+
+        /// Firestore no falla si no puede llegar al servidor (por ejemplo, si la
+        /// base de datos no existe): se queda esperando para siempre. Con esto,
+        /// a los [segundos] da un error en vez de dejar la pantalla en "Cargando...".
+        static async Task<T> ConLimite<T>(Task<T> tarea, int segundos = 15)
+        {
+            if (await Task.WhenAny(tarea, Task.Delay(segundos * 1000)) != tarea)
+                throw new AuthException(SinFirestore);
+            return await tarea;
+        }
+
+        static async Task ConLimite(Task tarea, int segundos = 15)
+        {
+            if (await Task.WhenAny(tarea, Task.Delay(segundos * 1000)) != tarea)
+                throw new AuthException(SinFirestore);
+            await tarea;
         }
 
         // ───────────────────────────────────────────────────────────

@@ -41,7 +41,7 @@ namespace BeastInstincts.Admin
                 var auth = FirebaseAuth.DefaultInstance;
                 if (auth.CurrentUser == null) await auth.SignInAnonymouslyAsync();
 
-                _db = FirebaseFirestore.DefaultInstance;
+                _db = BeastFirestore.Instancia;
             }
             return _db.Collection(_collection);
         }
