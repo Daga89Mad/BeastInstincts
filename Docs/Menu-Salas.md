@@ -54,8 +54,13 @@ Al crear una sala o entrar en una pública se abre `SeleccionEquipo`:
 - Cuando la sala está llena y todos están listos, pasa a `en_curso`. En cooperativo se carga
   `CoopDungeon3D` (campo `escenaCooperativo`). Campaña y competitivo todavía no tienen escena.
 
-Jugadores por sala: cooperativo 3, campaña 3, competitivo 6 (dos equipos de 3). Se cambian en
-`ModoJuegoInfo.MaxJugadores` (`Assets/Scripts/Salas/Sala.cs`).
+Cada jugador lleva 3 personajes. Jugadores por sala:
+
+- **Campaña**: 1 jugador (3 personajes). Al pulsarla se crea directamente una sala privada, sin lista pública.
+- **Cooperativo**: 2 jugadores (6 personajes).
+- **Competitivo**: 2 equipos de 2 jugadores (12 personajes). Quien entra va al equipo con menos jugadores.
+
+Se cambian en `ModoJuegoInfo` (`Assets/Scripts/Salas/Sala.cs`).
 
 Firestore: `Partidas/{salaId}` (misma colección que WarZero)
 
@@ -63,7 +68,7 @@ Firestore: `Partidas/{salaId}` (misma colección que WarZero)
 { nombre, modo: "campania" | "cooperativo" | "competitivo", hostUid, esPrivada: false,
   maxJugadores, estado: "esperando" | "en_curso" | "finalizada", creadoEn, iniciadaEn,
   participantes: [uid...],
-  jugadores: [ { uid, alias, listo, personajes: [ {modelo, familia, nombre, evolucionado,
+  jugadores: [ { uid, alias, listo, equipo (0 = A, 1 = B), personajes: [ {modelo, familia, nombre, evolucionado,
                  color, equipamiento{...}} x3 ] } ] }
 ```
 
@@ -100,7 +105,7 @@ En Firebase Console > Firestore > base de datos `beastinstincts` > Reglas, añad
 ## Pendiente
 
 - Salas privadas con código.
-- Lógica de campaña y competitivo (reparto de equipos).
+- Escenas de juego de campaña y competitivo.
 - Si un jugador cierra la app dentro de una sala sin pulsar Salir, se queda en ella. Habrá que
   limpiar salas viejas (por ejemplo con una Cloud Function) como en WarZero.
 - La escena `CoopDungeon3D` todavía usa su propio emparejamiento (`coopMatches`, símbolo

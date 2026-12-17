@@ -300,8 +300,15 @@ namespace BeastInstincts.UI
         void AbrirSalas(ModoJuego modo)
         {
             _modo = modo;
+            // Campaña: se juega solo, así que se crea la sala directamente.
+            if (ModoJuegoInfo.EnSolitario(modo))
+            {
+                _vPartidas.SetActive(false);
+                CrearSala();
+                return;
+            }
             _tituloSalas.text = ModoJuegoInfo.Nombre(modo).ToUpperInvariant() + "  ·  " +
-                                ModoJuegoInfo.MaxJugadores(modo) + " jugadores por sala";
+                                ModoJuegoInfo.Descripcion(modo);
             _vPartidas.SetActive(false);
             _vSalas.SetActive(true);
             _refrescarEn = 0;
@@ -365,7 +372,7 @@ namespace BeastInstincts.UI
             Cargando(true);
             try
             {
-                var id = await SalasService.CrearSalaAsync(_modo, _nombreSala.text);
+                var id = await SalasService.CrearSalaAsync(_modo, ModoJuegoInfo.EnSolitario(_modo) ? "" : _nombreSala.text);
                 IrASala(id);
             }
             catch (Exception e) { _aviso.Mostrar(Tareas.Mensaje(e), 5f, true); }

@@ -7,7 +7,7 @@
 //   nombre, modo ("campania" | "cooperativo" | "competitivo"), hostUid,
 //   esPrivada, maxJugadores, estado ("esperando" | "en_curso" | "finalizada"),
 //   creadoEn, participantes: [uid, ...],
-//   jugadores: [ { uid, alias, listo, personajes: [ {modelo, familia, nombre,
+//   jugadores: [ { uid, alias, listo, equipo (0/1, competitivo), personajes: [ {modelo, familia, nombre,
 //                  evolucionado, color, equipamiento{...}} x3 ] } ]
 // }
 
@@ -55,23 +55,32 @@ namespace BeastInstincts.Salas
         {
             switch (m)
             {
-                case ModoJuego.Campania: return "La historia de la mazmorra";
-                case ModoJuego.Cooperativo: return "3 jugadores contra la mazmorra";
-                case ModoJuego.Competitivo: return "Equipos de 3 jugadores";
+                case ModoJuego.Campania: return "Tú solo con 3 personajes";
+                case ModoJuego.Cooperativo: return "2 jugadores, 3 personajes cada uno";
+                case ModoJuego.Competitivo: return "2 equipos de 2 jugadores";
                 default: return "Próximamente";
             }
         }
 
-        /// Jugadores por sala. Cooperativo: un equipo de 3. Competitivo: dos
-        /// equipos de 3. Campaña y competitivo se terminarán de definir más adelante.
+        /// Jugadores por sala (cada uno lleva 3 personajes).
+        /// Campaña: 1. Cooperativo: 2. Competitivo: 2 equipos de 2 (12 personajes).
         public static int MaxJugadores(ModoJuego m)
         {
             switch (m)
             {
-                case ModoJuego.Competitivo: return 6;
-                default: return 3;
+                case ModoJuego.Campania: return 1;
+                case ModoJuego.Competitivo: return 4;
+                default: return 2;
             }
         }
+
+        /// Equipos por sala: 2 en competitivo, 1 en el resto.
+        public static int Equipos(ModoJuego m) => m == ModoJuego.Competitivo ? 2 : 1;
+
+        /// Campaña: sala privada de un solo jugador, sin lista pública.
+        public static bool EnSolitario(ModoJuego m) => MaxJugadores(m) == 1;
+
+        public static string NombreEquipo(int equipo) => equipo == 0 ? "Equipo A" : "Equipo B";
 
         public static bool Disponible(ModoJuego m) => m != ModoJuego.Torneos;
     }
@@ -88,6 +97,8 @@ namespace BeastInstincts.Salas
         public string uid;
         public string alias;
         public bool listo;
+        /// Equipo en competitivo (0 = A, 1 = B). En el resto de modos, 0.
+        public int equipo;
         public List<PersonajeJugador> personajes = new List<PersonajeJugador>();
 
         public Dictionary<string, object> ADiccionario() => new Dictionary<string, object>
@@ -95,6 +106,7 @@ namespace BeastInstincts.Salas
             { "uid", uid },
             { "alias", alias ?? "Jugador" },
             { "listo", listo },
+            { "equipo", equipo },
             { "personajes", personajes.Select(p => (object)p.ADiccionario(conActivo: false)).ToList() },
         };
 
@@ -105,6 +117,7 @@ namespace BeastInstincts.Salas
                 uid = Datos.Texto(d, "uid"),
                 alias = Datos.Texto(d, "alias", "Jugador"),
                 listo = Datos.Bool(d, "listo"),
+                equipo = (int)Datos.Entero(d, "equipo"),
             };
             foreach (var o in Datos.Lista(d, "personajes"))
                 if (o is IDictionary<string, object> pd) j.personajes.Add(PersonajeJugador.DesdeDiccionario(pd));
@@ -129,6 +142,16 @@ namespace BeastInstincts.Salas
         public bool TodosListos => jugadores.Count > 0 && jugadores.All(j => j.listo);
         public bool PuedeEmpezar => EstaLlena && TodosListos;
         public JugadorSala Jugador(string uid) => jugadores.FirstOrDefault(j => j.uid == uid);
+
+        /// Equipo con menos jugadores (el A si empatan), para quien entra.
+        public int EquipoLibre()
+        {
+            int equipos = ModoJuegoInfo.Equipos(modo);
+            int mejor = 0;
+            for (int e = 1; e < equipos; e++)
+                if (jugadores.Count(j => j.equipo == e) < jugadores.Count(j => j.equipo == mejor)) mejor = e;
+            return mejor;
+        }
 
         public Dictionary<string, object> ADiccionario() => new Dictionary<string, object>
         {

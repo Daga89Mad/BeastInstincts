@@ -67,6 +67,7 @@ namespace BeastInstincts.Salas
 
         // ── Crear ───────────────────────────────────────────────────
 
+        /// En campaña la sala es privada y de un solo jugador.
         public static async Task<string> CrearSalaAsync(ModoJuego modo, string nombre)
         {
             var uid = UidObligatorio();
@@ -76,7 +77,7 @@ namespace BeastInstincts.Salas
                 nombre = string.IsNullOrWhiteSpace(nombre) ? $"Sala de {alias}" : nombre.Trim(),
                 modo = modo,
                 hostUid = uid,
-                esPrivada = false,
+                esPrivada = ModoJuegoInfo.EnSolitario(modo),
                 maxJugadores = ModoJuegoInfo.MaxJugadores(modo),
                 estado = EstadoSala.Esperando,
                 jugadores = { new JugadorSala { uid = uid, alias = alias } },
@@ -104,7 +105,7 @@ namespace BeastInstincts.Salas
                 if (sala.estado != EstadoSala.Esperando) throw new BeastException("La partida ya ha comenzado.");
                 if (sala.EstaLlena) throw new BeastException("La sala está llena.");
 
-                sala.jugadores.Add(new JugadorSala { uid = uid, alias = alias });
+                sala.jugadores.Add(new JugadorSala { uid = uid, alias = alias, equipo = sala.EquipoLibre() });
                 if (!sala.participantes.Contains(uid)) sala.participantes.Add(uid);
                 tx.Update(referencia, new Dictionary<string, object>
                 {

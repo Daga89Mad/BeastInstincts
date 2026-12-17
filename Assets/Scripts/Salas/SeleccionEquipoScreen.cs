@@ -264,24 +264,24 @@ namespace BeastInstincts.Salas
             _txtJugadores.text = $"JUGADORES  {s.jugadores.Count}/{s.maxJugadores}";
 
             Vaciar(_listaJugadores);
-            foreach (var j in s.jugadores)
+            int equipos = ModoJuegoInfo.Equipos(s.modo);
+            int porEquipo = Mathf.Max(1, s.maxJugadores / equipos);
+            for (int e = 0; e < equipos; e++)
             {
-                var fila = Fila("Jugador", _listaJugadores, 12);
-                fila.gameObject.AddComponent<Image>().color = j.uid == _uid ? new Color(0.25f, 0.20f, 0.14f) : Campo;
-                fila.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(20, 16, 6, 6);
-                Alto(fila.gameObject, 84);
-                var nombre = j.alias + (j.uid == s.hostUid ? "  <size=22><color=#9E9E9E>(anfitrión)</color></size>" : "");
-                var t = Texto("Alias", fila, nombre, 32, TextoCol, TextAnchor.MiddleLeft, true);
-                t.supportRichText = true;
-                Flexible(t.gameObject);
-                var estado = Texto("Estado", fila, j.listo ? "LISTO" : "Eligiendo...", 28, j.listo ? Verde : Gris, TextAnchor.MiddleRight, j.listo);
-                Ancho(estado.gameObject, 170);
-            }
-            for (int i = s.jugadores.Count; i < s.maxJugadores; i++)
-            {
-                var hueco = Texto("Hueco", _listaJugadores, "Esperando jugador...", 28, new Color(1, 1, 1, 0.3f));
-                hueco.fontStyle = FontStyle.Italic;
-                Alto(hueco.gameObject, 84);
+                if (equipos > 1)
+                {
+                    var cab = Texto("Equipo", _listaJugadores, ModoJuegoInfo.NombreEquipo(e).ToUpperInvariant(), 28,
+                                    e == 0 ? new Color(0.45f, 0.65f, 1f) : new Color(1f, 0.45f, 0.45f), TextAnchor.MiddleLeft, true);
+                    Alto(cab.gameObject, 50);
+                }
+                var miembros = equipos > 1 ? s.jugadores.Where(j => j.equipo == e).ToList() : s.jugadores;
+                foreach (var j in miembros) PintarJugador(s, j);
+                for (int i = miembros.Count; i < porEquipo; i++)
+                {
+                    var hueco = Texto("Hueco", _listaJugadores, "Esperando jugador...", 28, new Color(1, 1, 1, 0.3f));
+                    hueco.fontStyle = FontStyle.Italic;
+                    Alto(hueco.gameObject, 84);
+                }
             }
 
             if (s.estado == EstadoSala.EnCurso) { IniciarPartida(s); return; }
@@ -293,6 +293,20 @@ namespace BeastInstincts.Salas
                     ? $"Listo. Esperando {(faltan == 1 ? "a 1 jugador más" : $"a {faltan} jugadores más")}..."
                     : "Listo. Esperando a que todos estén listos...";
             RefrescarBotones();
+        }
+
+        void PintarJugador(Sala s, JugadorSala j)
+        {
+            var fila = Fila("Jugador", _listaJugadores, 12);
+            fila.gameObject.AddComponent<Image>().color = j.uid == _uid ? new Color(0.25f, 0.20f, 0.14f) : Campo;
+            fila.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(20, 16, 6, 6);
+            Alto(fila.gameObject, 84);
+            var nombre = j.alias + (j.uid == s.hostUid ? "  <size=22><color=#9E9E9E>(anfitrión)</color></size>" : "");
+            var t = Texto("Alias", fila, nombre, 32, TextoCol, TextAnchor.MiddleLeft, true);
+            t.supportRichText = true;
+            Flexible(t.gameObject);
+            var estado = Texto("Estado", fila, j.listo ? "LISTO" : "Eligiendo...", 28, j.listo ? Verde : Gris, TextAnchor.MiddleRight, j.listo);
+            Ancho(estado.gameObject, 170);
         }
 
         async void Empezar()
