@@ -62,7 +62,7 @@ namespace BeastInstincts.Auth
                 throw new AuthException($"No se pudo iniciar Firebase ({estado}).");
 
             _auth = FirebaseAuth.DefaultInstance;
-            _db = FirebaseFirestore.DefaultInstance;
+            _db = BeastFirestore.Instancia;
             Listo = true;
         }
 
@@ -276,7 +276,7 @@ namespace BeastInstincts.Auth
 
         const string SinFirestore =
             "No se pudo conectar con la base de datos. Comprueba que Firestore está creado " +
-            "en Firebase Console (base de datos \"(default)\") y que tienes conexión.";
+            "en Firebase Console (base de datos \"" + BeastFirestore.BaseDeDatos + "\") y que tienes conexión.";
 
         /// Firestore no falla si no puede llegar al servidor (por ejemplo, si la
         /// base de datos no existe): se queda esperando para siempre. Con esto,
