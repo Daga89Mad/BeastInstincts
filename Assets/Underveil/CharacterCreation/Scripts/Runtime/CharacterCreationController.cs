@@ -36,6 +36,15 @@ namespace Underveil.CharacterCreation
         /// <summary>Modo elegido en el último arranque: "campaign" u "online" (también en PlayerPrefs).</summary>
         public const string PlayModeKey = "Underveil.PlayMode";
 
+        [Header("Modo equipamiento")]
+        [Tooltip("Escena Equipamiento: sin nombre ni CONFIRMAR. Se equipa cada personaje de la colección " +
+                 "del jugador; lo guarda el componente IEquipmentModeHandler del mismo GameObject.")]
+        public bool equipmentMode;
+
+        private IEquipmentModeHandler _equipmentHandler;
+        public IEquipmentModeHandler EquipmentHandler =>
+            _equipmentHandler ?? (_equipmentHandler = GetComponent<IEquipmentModeHandler>());
+
         [Header("Eventos")]
         [Tooltip("Se lanza al confirmar con el JSON del personaje. Conéctalo a tu servicio de Firebase.")]
         public JsonEvent onCharacterConfirmed = new JsonEvent();
@@ -67,7 +76,7 @@ namespace Underveil.CharacterCreation
 
         public ColorVariant CurrentVariant => CurrentModel != null ? CurrentModel.GetVariant(VariantIndex) : null;
 
-        public bool CanConfirm => CurrentModel != null && !string.IsNullOrWhiteSpace(CharacterName);
+        public bool CanConfirm => CurrentModel != null && (equipmentMode || !string.IsNullOrWhiteSpace(CharacterName));
 
         private void Start()
         {
@@ -78,7 +87,8 @@ namespace Underveil.CharacterCreation
             }
 
             ResetEquipment();
-            if (loadSavedOnStart && TryLoad(out var saved)) Apply(saved);
+            if (equipmentMode) SelectFamily(startFamily);
+            else if (loadSavedOnStart && TryLoad(out var saved)) Apply(saved);
             else SelectFamily(startFamily);
         }
 
@@ -92,6 +102,7 @@ namespace Underveil.CharacterCreation
             VariantIndex = 0;
             Evolved = false;
             ResetEquipment();
+            if (equipmentMode) ApplySavedForCurrentModel();
             RefreshPreview(true);
         }
 
@@ -108,6 +119,7 @@ namespace Underveil.CharacterCreation
             VariantIndex = 0;
             if (!CanEvolve) Evolved = false;
             DropUnavailableItems();
+            if (equipmentMode) ApplySavedForCurrentModel();
             RefreshPreview(true);
         }
 
@@ -234,10 +246,41 @@ namespace Underveil.CharacterCreation
             return a;
         }
 
+        // ---------- Modo equipamiento ----------
+        /// <summary>Vuelve a aplicar lo guardado para el personaje actual (p.ej. tras cargar de Firebase).</summary>
+        public void ReloadSaved()
+        {
+            if (!equipmentMode) return;
+            ApplySavedForCurrentModel();
+            RefreshPreview(true);
+        }
+
+        /// <summary>Forma, color y equipamiento guardados del modelo actual (o todo vacío).</summary>
+        private void ApplySavedForCurrentModel()
+        {
+            _beforeChange = null;
+            ResetEquipment();
+            Evolved = false;
+            VariantIndex = 0;
+            var handler = EquipmentHandler;
+            var model = BaseModel;
+            if (handler == null || model == null) return;
+            var a = handler.GetSaved(model.id);
+            if (a == null) return;
+            Evolved = a.evolved && CanEvolve;
+            if (CurrentModel != null)
+                VariantIndex = Mathf.Max(0, CurrentModel.colorVariants.FindIndex(v => v.id == a.colorId));
+            foreach (EquipmentSlot s in Enum.GetValues(typeof(EquipmentSlot)))
+            {
+                string id = a.GetItemId(s);
+                _equipIndex[s] = string.IsNullOrEmpty(id) ? -1 : GetItems(s).FindIndex(i => i.id == id);
+            }
+        }
+
         /// <summary>Guarda el personaje y pregunta cómo jugar (CAMPAÑA / ONLINE).</summary>
         public void Confirm()
         {
-            if (!CanConfirm) return;
+            if (!CanConfirm || equipmentMode) return;
             if (askPlayMode) { SaveAppearance(); PlayModeChooser.Show(this); }
             else ConfirmAndLoad(gameplayScene);
         }

@@ -37,6 +37,10 @@ namespace Underveil.CharacterCreation
         private Button _confirmButton, _prevModel, _nextModel, _evolveButton;
         private Text _evolveLabel;
         private InputField _nameField;
+        // Modo equipamiento
+        private Button _activeButton;
+        private Text _activeLabel, _activeCount, _statusText;
+        private IEquipmentModeHandler _handler;
         private readonly Dictionary<BiologicalFamily, Button> _familyButtons = new Dictionary<BiologicalFamily, Button>();
         private readonly Dictionary<EquipmentSlot, Text> _slotLabels = new Dictionary<EquipmentSlot, Text>();
         private readonly List<Image> _swatchFrames = new List<Image>();
@@ -65,9 +69,18 @@ namespace Underveil.CharacterCreation
             }
         }
 
+        private void Start()
+        {
+            if (!_c.equipmentMode) return;
+            _handler = _c.EquipmentHandler;
+            if (_handler != null) _handler.Changed += Refresh;
+            Refresh();
+        }
+
         private void OnDestroy()
         {
             if (_c != null) _c.OnStateChanged -= Refresh;
+            if (_handler != null) _handler.Changed -= Refresh;
         }
 
         private void Update()
@@ -175,7 +188,7 @@ namespace Underveil.CharacterCreation
             scroll.content = _content;
 
             // Título
-            var title = NewText("Title", _content, "CREA TU PERSONAJE", 46, FontStyle.Bold, TextAnchor.MiddleCenter);
+            var title = NewText("Title", _content, _c.equipmentMode ? "EQUIPAMIENTO" : "CREA TU PERSONAJE", 46, FontStyle.Bold, TextAnchor.MiddleCenter);
             title.color = accentColor;
             Layout(title.gameObject, -1, 64);
 
@@ -211,6 +224,8 @@ namespace Underveil.CharacterCreation
             foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot)))
                 BuildSlotRow(slot);
 
+            if (_c.equipmentMode) { BuildEquipmentModeFooter(); return; }
+
             // --- Nombre
             Header("NOMBRE");
             _nameField = NewInputField("NameField", _content, "Escribe un nombre…");
@@ -230,6 +245,47 @@ namespace Underveil.CharacterCreation
             _confirmButton.GetComponent<Image>().color = accentColor;
             _confirmButton.GetComponentInChildren<Text>().color = Color.black;
             var cb = _confirmButton.colors; cb.disabledColor = new Color(0.4f, 0.4f, 0.4f, 0.6f); _confirmButton.colors = cb;
+        }
+
+        /// <summary>Modo equipamiento: casilla de personaje activo, estado del guardado y VOLVER.</summary>
+        private void BuildEquipmentModeFooter()
+        {
+            Header("PERSONAJE ACTIVO");
+            var row = NewRect("Active", _content);
+            var h = AddHorizontal(row.gameObject, 16, TextAnchor.MiddleLeft);
+            h.childForceExpandHeight = true;
+            Layout(row.gameObject, -1, 90);
+            _activeButton = NewButton("ActiveToggle", row, "", 32, () =>
+            {
+                var m = _c.BaseModel;
+                if (m != null) _c.EquipmentHandler?.ToggleActive(m.id);
+            });
+            Layout(_activeButton.gameObject, -1, 90, flexibleWidth: 2);
+            _activeLabel = _activeButton.GetComponentInChildren<Text>();
+            _activeCount = NewText("ActiveCount", row, "", 30, FontStyle.Bold, TextAnchor.MiddleCenter);
+            Layout(_activeCount.gameObject, -1, 90, flexibleWidth: 1);
+
+            _statusText = NewText("Status", _content, "", 26, FontStyle.Italic, TextAnchor.MiddleCenter);
+            Layout(_statusText.gameObject, -1, 44);
+
+            var back = NewButton("Back", _content, "VOLVER", 36, () => _c.EquipmentHandler?.Back());
+            Layout(back.gameObject, -1, 96);
+            back.GetComponent<Image>().color = accentColor;
+            back.GetComponentInChildren<Text>().color = Color.black;
+        }
+
+        private void RefreshEquipmentMode()
+        {
+            var handler = _c.EquipmentHandler;
+            var m = _c.BaseModel;
+            bool active = handler != null && m != null && handler.IsActive(m.id);
+            _activeButton.interactable = handler != null && m != null;
+            _activeLabel.text = active ? "ACTIVO" : "NO ACTIVO";
+            _activeButton.GetComponent<Image>().color = active ? accentColor : buttonColor;
+            _activeLabel.color = active ? Color.black : textColor;
+            _activeCount.text = handler != null ? $"Activos {handler.ActiveCount}/{handler.MaxActive}" : "";
+            _statusText.text = handler != null ? handler.Status : "";
+            _statusText.color = handler != null && handler.StatusIsError ? new Color(0.95f, 0.35f, 0.35f) : mutedText;
         }
 
         private void BuildSlotRow(EquipmentSlot slot)
@@ -340,6 +396,7 @@ namespace Underveil.CharacterCreation
                 kv.Value.color = item != null ? textColor : mutedText;
             }
 
+            if (_c.equipmentMode) { RefreshEquipmentMode(); return; }
             if (_nameField.text != _c.CharacterName) _nameField.SetTextWithoutNotify(_c.CharacterName);
             _confirmButton.interactable = _c.CanConfirm;
         }

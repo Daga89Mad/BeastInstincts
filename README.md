@@ -5,6 +5,9 @@ copiadas de Underveil con todas sus dependencias (scripts, prefabs, materiales, 
 texturas, animaciones y ScriptableObjects).
 
 ## Escenas
+- `Assets/Scenes/Login.unity`, `MenuPrincipal.unity`, `Equipamiento.unity` y `SeleccionEquipo.unity`:
+  login, menú principal, equipamiento de personajes y selección de equipo con sala online.
+  Se generan desde **Tools ▸ Beast Instincts** (ver `Docs/Login-Firebase.md` y `Docs/Menu-Salas.md`).
 - `Assets/Underveil/CharacterCreation/Scenes/CharacterCreation.unity`: creación de personaje (escena inicial). Al confirmar entra en `CoopDungeon3D`.
 - `Assets/Underveil/CoopBoard/Scenes/CoopDungeon3D.unity`: tablero 3D por turnos, usa el personaje creado.
 - `Assets/Underveil/Coop/Scenes/CoopDungeon.unity`: versión 2D del tablero.
