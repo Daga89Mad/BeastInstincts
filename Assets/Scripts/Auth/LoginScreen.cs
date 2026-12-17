@@ -27,7 +27,7 @@ namespace BeastInstincts.Auth
     public class LoginScreen : MonoBehaviour
     {
         [Tooltip("Escena que se carga tras iniciar sesión.")]
-        public string escenaSiguiente = "CharacterCreation";
+        public string escenaSiguiente = "MenuPrincipal";
 
         [Tooltip("Logo opcional. Si está vacío se busca Resources/logo y, si no existe, se muestra el nombre del juego.")]
         public Sprite logo;

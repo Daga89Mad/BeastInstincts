@@ -37,7 +37,7 @@ namespace BeastInstincts.EditorTools
             cam.orthographic = true;
 
             var login = new GameObject("Login", typeof(LoginScreen));
-            login.GetComponent<LoginScreen>().escenaSiguiente = "CharacterCreation";
+            login.GetComponent<LoginScreen>().escenaSiguiente = "MenuPrincipal";
 
             EditorSceneManager.SaveScene(escena, RutaEscena);
             PonerPrimeraEnBuild();

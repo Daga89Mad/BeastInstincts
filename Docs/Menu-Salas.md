@@ -1,0 +1,107 @@
+# Menú principal, Equipamiento y salas
+
+Flujo: **Login → MenuPrincipal → (Equipamiento | Partidas → salas → SeleccionEquipo → partida)**.
+Todo va contra la base de datos de Firestore `beastinstincts` (`BeastFirestore.Instancia`) y
+necesita el símbolo `BEAST_FIREBASE`, igual que el login.
+
+## Crear las escenas
+
+En Unity: **Tools > Beast Instincts > Crear escenas de menú y salas**. Crea en `Assets/Scenes`:
+
+- `MenuPrincipal.unity`: el menú.
+- `Equipamiento.unity`: copia de `CharacterCreation` en modo equipamiento.
+- `SeleccionEquipo.unity`: los 3 personajes y la sala.
+
+Además cambia la escena de Login para que vaya a `MenuPrincipal` y deja Build Settings así:
+Login, MenuPrincipal, Equipamiento, SeleccionEquipo y después el resto.
+Si cambias `CharacterCreation`, vuelve a ejecutar el menú para regenerar `Equipamiento`.
+
+## Menú principal
+
+| Opción | Qué hace |
+|---|---|
+| Equipamiento | Abre la escena Equipamiento. |
+| Partidas | Campaña, Cooperativo, Competitivo y Torneos (deshabilitado, próximamente). Cada modo abre la ventana de salas: **Crear sala** o **Entrar** en una pública (la lista se actualiza sola cada 10 s). |
+| Ranking, Amigos | Próximamente. |
+| Perfil | Alias, tipo de cuenta, nivel, experiencia y oro de `Jugadores/{uid}`. Cerrar sesión. |
+| Ajustes | Volumen general y de música (en el dispositivo). Cerrar sesión. |
+
+## Equipamiento
+
+Es la escena de selección de personajes, sin nombre ni CONFIRMAR. Cada personaje es un modelo
+base del `CharacterDatabase` (la evolución es una forma del mismo personaje). Cada cambio de forma,
+color o equipamiento se guarda solo un segundo después. El botón **ACTIVO** marca los personajes
+que se llevan a las partidas, con un máximo de 3.
+
+Firestore: `Jugadores/{uid}/Personajes/{modelo}`
+
+```
+{ modelo, familia, nombre, evolucionado, color,
+  equipamiento: { cuerpo, cabeza, pies, armas }, activo, actualizado }
+```
+
+## Salas y SeleccionEquipo
+
+Al crear una sala o entrar en una pública se abre `SeleccionEquipo`:
+
+- Arriba, el nombre de la sala y **Salir** (te quita de la sala; si se queda vacía se borra y, si
+  sales siendo el anfitrión, el anfitrión pasa al siguiente).
+- En el centro, tus 3 personajes activos en 3D (si tienes menos de 3 activos se completa con otros).
+  **Cambiar** sustituye uno por otro personaje.
+- A la derecha, los jugadores de la sala en tiempo real y si están listos.
+- **EMPEZAR** guarda tus 3 personajes en la sala y te marca como listo. Mientras estás listo no puedes
+  cambiar personajes; **CANCELAR LISTO** lo deshace.
+- Cuando la sala está llena y todos están listos, pasa a `en_curso`. En cooperativo se carga
+  `CoopDungeon3D` (campo `escenaCooperativo`). Campaña y competitivo todavía no tienen escena.
+
+Jugadores por sala: cooperativo 3, campaña 3, competitivo 6 (dos equipos de 3). Se cambian en
+`ModoJuegoInfo.MaxJugadores` (`Assets/Scripts/Salas/Sala.cs`).
+
+Firestore: `Partidas/{salaId}` (misma colección que WarZero)
+
+```
+{ nombre, modo: "campania" | "cooperativo" | "competitivo", hostUid, esPrivada: false,
+  maxJugadores, estado: "esperando" | "en_curso" | "finalizada", creadoEn, iniciadaEn,
+  participantes: [uid...],
+  jugadores: [ { uid, alias, listo, personajes: [ {modelo, familia, nombre, evolucionado,
+                 color, equipamiento{...}} x3 ] } ] }
+```
+
+Entrar, marcarse listo y salir van en transacción, como `seleccionarEjercito` de WarZero, para que
+dos jugadores a la vez no se pisen. La lista pública solo usa filtros de igualdad (`modo`, `estado`,
+`esPrivada`), así que no hace falta crear índices.
+
+## Reglas de Firestore
+
+En Firebase Console > Firestore > base de datos `beastinstincts` > Reglas, añade esto a las que ya tienes:
+
+```
+    // Colección de personajes de cada jugador: solo su dueño.
+    match /Jugadores/{uid}/Personajes/{personajeId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Salas: cualquiera con sesión las ve. Las crea quien figura como anfitrión,
+    // las modifica quien está dentro o quien entra en una sala en espera,
+    // y las borra quien está dentro.
+    match /Partidas/{salaId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+                    && request.resource.data.hostUid == request.auth.uid
+                    && request.auth.uid in request.resource.data.participantes;
+      allow update: if request.auth != null
+                    && (request.auth.uid in resource.data.participantes
+                        || (resource.data.estado == 'esperando'
+                            && request.auth.uid in request.resource.data.participantes));
+      allow delete: if request.auth != null && request.auth.uid in resource.data.participantes;
+    }
+```
+
+## Pendiente
+
+- Salas privadas con código.
+- Lógica de campaña y competitivo (reparto de equipos).
+- Si un jugador cierra la app dentro de una sala sin pulsar Salir, se queda en ella. Habrá que
+  limpiar salas viejas (por ejemplo con una Cloud Function) como en WarZero.
+- La escena `CoopDungeon3D` todavía usa su propio emparejamiento (`coopMatches`, símbolo
+  `FIREBASE_COOP`) y solo el primer personaje del equipo. Hay que conectarla con la sala.
