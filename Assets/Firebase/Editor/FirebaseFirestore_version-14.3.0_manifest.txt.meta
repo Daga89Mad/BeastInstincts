@@ -1,0 +1,10 @@
+fileFormatVersion: 2
+guid: e8976d07f4c44dda8b0e69146f583b1b
+labels:
+- gvh
+- gvh_manifest
+- gvh_version-14.3.0
+- gvhp_exportpath-Firebase/Editor/FirebaseFirestore_version-14.3.0_manifest.txt
+- gvhp_manifestname-0Cloud Firestore
+- gvhp_manifestname-1FirebaseFirestore
+timeCreated: 0

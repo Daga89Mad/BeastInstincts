@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/Login.unity
+    guid: d7d7f5358f11aec4cbadedcec8cf5c66
+  - enabled: 1
     path: Assets/Underveil/CharacterCreation/Scenes/CharacterCreation.unity
     guid: a83d860df7690cc4a9b7e1403f92092e
   - enabled: 1
@@ -14,6 +17,30 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Underveil/Coop/Scenes/CoopDungeon.unity
     guid: 0c2099639cf1736459db4f7b866797ae
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/BossRoom3D.unity
+    guid: 7ac11e34c3884ee4695a0997c4b3e702
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/RectRoom3D.unity
+    guid: 2c4ed7dff009df34dacb197b0f53385b
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/StairsRoom3D.unity
+    guid: 06b2c69eaad372b4cb51518673f4e951
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/LowerRoom3D.unity
+    guid: 559cd2892376d934587efda206187906
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Floor1Room3D.unity
+    guid: a88ae37d11022e04296449ae4e5534f0
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/UpperRectRoom3D.unity
+    guid: 32cd7f1c86ba7a74fa2bfaa7e6137bf4
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/BossBlue3D.unity
+    guid: a1288960d1a86ca4a8e126cf7b818a02
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/BossGreen3D.unity
+    guid: 37d0ac2ef96ab4e42b48c019711235b5
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

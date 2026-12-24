@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a044f1018b1baef4c9e3ddf13bda219a, type: 3}
+  m_Name: DungeonTheme
+  m_EditorClassIdentifier: Assembly-CSharp::Underveil.CoopBoard.DungeonTheme
+  tileSize: 2
+  wallHeight: 2.4
+  floorThickness: 0.3
+  waterDepth: 0.45
+  floor: {fileID: 2100000, guid: 9707cbc228c8f5d459a785632baed9d8, type: 2}
+  floorAlt: {fileID: 2100000, guid: 81877df5f47c50d4c801ed78677b908f, type: 2}
+  wall: {fileID: 2100000, guid: fe687bd8165bb6f49afdd8275b7d805b, type: 2}
+  wallTop: {fileID: 2100000, guid: 6c42d4ef16b592c4d9fd4ef6afd5cb6d, type: 2}
+  water: {fileID: 2100000, guid: 0e0d95f2c41274f48b40dfaa1e1c5a8a, type: 2}
+  bridge: {fileID: 2100000, guid: faad5b2cfa53da343b6b0adbb24f82b2, type: 2}
+  wood: {fileID: 2100000, guid: d2c52954aa5df9e4c81309e577e6b3d7, type: 2}
+  metal: {fileID: 2100000, guid: 0cc1c881a6a8bf947852319e0f2bb9a2, type: 2}
+  runeCircle: {fileID: 2100000, guid: e191dbcc6c07bf745a74b9480ce7e9b4, type: 2}
+  highlight: {fileID: 2100000, guid: 6e47bb8b23060504ea8804767097d164, type: 2}
+  banner: {fileID: 2100000, guid: 75d98511082eac2439055af402e088b1, type: 2}
+  neonPurple: {r: 1, g: 0.3, b: 0.8, a: 1}
+  neonCyan: {r: 0.65, g: 0.4, b: 1, a: 1}
+  neonGreen: {r: 0.25, g: 1, b: 0.35, a: 1}
+  torchColor: {r: 0.85, g: 0.5, b: 1, a: 1}
+  neonIntensity: 5
+  ambient: {r: 0.12, g: 0.07, b: 0.2, a: 1}
+  fogColor: {r: 0.05, g: 0.02, b: 0.08, a: 1}
+  fogDensity: 0.012

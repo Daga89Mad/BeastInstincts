@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "992478754578",
+    "project_id": "dungeon-beast-instincts",
+    "storage_bucket": "dungeon-beast-instincts.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:992478754578:android:bb5696e9681baa888f25cb",
+        "android_client_info": {
+          "package_name": "com.yeahsoft.beastinstincts"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBtUtsfkXF56Dzyz-Tp2j7KOy0SwdgsnYI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
