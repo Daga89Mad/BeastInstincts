@@ -3,8 +3,8 @@
 // Menú principal tras el login:
 //   Equipamiento → escena Equipamiento (equipo de cada personaje y activos).
 //   Partidas     → Campaña, Cooperativo, Competitivo, Torneos (próximamente).
-//                  Cada modo abre la ventana de salas: crear sala o entrar a
-//                  una pública. Después se pasa a la escena SeleccionEquipo.
+//                  Cada modo lleva a SeleccionEquipo: primero se eligen los
+//                  3 personajes y después se crea o se busca la sala.
 //   Ranking, Amigos → próximamente.
 //   Perfil       → datos de Jugadores/{uid} y cerrar sesión.
 //   Ajustes      → volumen y cerrar sesión.
@@ -13,7 +13,6 @@
 // (lo crea Tools > Beast Instincts > Crear escenas de menú y salas).
 
 using System;
-using System.Collections.Generic;
 using BeastInstincts.Jugador;
 using BeastInstincts.Salas;
 using UnityEngine;
@@ -40,13 +39,8 @@ namespace BeastInstincts.UI
         Aviso _aviso;
         GameObject _cargando;
 
-        GameObject _vPartidas, _vSalas, _vPerfil, _vAjustes;
-        Text _tituloSalas, _estadoSalas, _txtPerfil;
-        InputField _nombreSala;
-        RectTransform _listaSalas;
-        ModoJuego _modo = ModoJuego.Cooperativo;
-        bool _ocupado;
-        float _refrescarEn;
+        GameObject _vPartidas, _vPerfil, _vAjustes;
+        Text _txtPerfil;
 
         // ───────────────────────────────────────────────────────────
         // CICLO DE VIDA
@@ -87,10 +81,6 @@ namespace BeastInstincts.UI
                 _rejilla.cellSize = new Vector2(Mathf.Max(100, (r.width - s.x * (cols - 1)) / cols),
                                                 Mathf.Max(80, (r.height - s.y * (filas - 1)) / filas));
             }
-
-            // La lista de salas públicas se refresca sola mientras está abierta.
-            if (_vSalas != null && _vSalas.activeSelf && !_ocupado && Time.unscaledTime > _refrescarEn)
-                RefrescarSalas();
         }
 
         void PintarJugador()
@@ -133,7 +123,6 @@ namespace BeastInstincts.UI
 
             var lienzo = _zona.parent;
             ConstruirPartidas(lienzo);
-            ConstruirSalas(lienzo);
             ConstruirPerfil(lienzo);
             ConstruirAjustes(lienzo);
 
@@ -162,7 +151,7 @@ namespace BeastInstincts.UI
                           : m == ModoJuego.Competitivo ? new Color(0.70f, 0.20f, 0.25f)
                           : new Color(0.85f, 0.55f, 0.20f);
                 var b = Tarjeta("Modo_" + m, fila, ModoJuegoInfo.Nombre(m).ToUpperInvariant(),
-                                ModoJuegoInfo.Descripcion(m), color, () => AbrirSalas(modo));
+                                ModoJuegoInfo.Descripcion(m), color, () => ElegirModo(modo));
                 b.interactable = disponible;
             }
 
@@ -170,39 +159,6 @@ namespace BeastInstincts.UI
             var volver = Boton("Volver", col, "VOLVER", BotonGris, TextoCol, 36, () => _vPartidas.SetActive(false));
             Alto(volver.gameObject, 100);
             _vPartidas.SetActive(false);
-        }
-
-        void ConstruirSalas(Transform lienzo)
-        {
-            var col = Ventana("VentanaSalas", lienzo, new Vector2(1500, 960), out _vSalas);
-            _tituloSalas = Texto("Titulo", col, "", 52, Dorado, TextAnchor.MiddleCenter, true);
-            Alto(_tituloSalas.gameObject, 80);
-
-            // Crear sala
-            var crear = Fila("Crear", col, 20);
-            Alto(crear.gameObject, 110);
-            _nombreSala = CampoTexto("NombreSala", crear, "Nombre de la sala (opcional)");
-            _nombreSala.characterLimit = 24;
-            Flexible(_nombreSala.gameObject);
-            var bCrear = Boton("CrearSala", crear, "CREAR SALA", Primario, Color.white, 38, CrearSala);
-            Ancho(bCrear.gameObject, 400);
-
-            // Salas públicas
-            var cab = Fila("Cabecera", col, 20);
-            Alto(cab.gameObject, 80);
-            var ts = Texto("Publicas", cab, "SALAS PÚBLICAS", 34, Dorado, TextAnchor.MiddleLeft, true);
-            Flexible(ts.gameObject);
-            var bRef = Boton("Refrescar", cab, "Actualizar", BotonGris, TextoCol, 30, RefrescarSalas);
-            Ancho(bRef.gameObject, 260);
-
-            _listaSalas = ListaScroll("Lista", col, out var raiz);
-            Flexible(raiz.gameObject, 1, 1);
-            _estadoSalas = Texto("Estado", _listaSalas, "", 32, Gris);
-            Alto(_estadoSalas.gameObject, 80);
-
-            var volver = Boton("Volver", col, "VOLVER", BotonGris, TextoCol, 36, () => _vSalas.SetActive(false));
-            Alto(volver.gameObject, 100);
-            _vSalas.SetActive(false);
         }
 
         void ConstruirPerfil(Transform lienzo)
@@ -294,113 +250,15 @@ namespace BeastInstincts.UI
         }
 
         // ───────────────────────────────────────────────────────────
-        // SALAS
+        // PARTIDAS
         // ───────────────────────────────────────────────────────────
 
-        void AbrirSalas(ModoJuego modo)
+        /// Se eligen los personajes primero; la sala se crea o se busca después.
+        void ElegirModo(ModoJuego modo)
         {
-            _modo = modo;
-            // Campaña: se juega solo, así que se crea la sala directamente.
-            if (ModoJuegoInfo.EnSolitario(modo))
-            {
-                _vPartidas.SetActive(false);
-                CrearSala();
-                return;
-            }
-            _tituloSalas.text = ModoJuegoInfo.Nombre(modo).ToUpperInvariant() + "  ·  " +
-                                ModoJuegoInfo.Descripcion(modo);
             _vPartidas.SetActive(false);
-            _vSalas.SetActive(true);
-            _refrescarEn = 0;
-        }
-
-        async void RefrescarSalas()
-        {
-            if (_ocupado) return;
-            _ocupado = true;
-            _refrescarEn = Time.unscaledTime + 10f;
-            var modo = _modo;
-            if (_listaSalas.childCount <= 1) _estadoSalas.text = "Buscando salas...";
-            try
-            {
-                var salas = await SalasService.SalasPublicasAsync(modo);
-                if (this == null || modo != _modo) return;
-                PintarSalas(salas);
-            }
-            catch (Exception e)
-            {
-                if (this == null) return;
-                _estadoSalas.text = Tareas.Mensaje(e);
-            }
-            finally { _ocupado = false; }
-        }
-
-        void PintarSalas(List<Sala> salas)
-        {
-            for (int i = _listaSalas.childCount - 1; i >= 0; i--)
-            {
-                var hijo = _listaSalas.GetChild(i);
-                if (hijo != _estadoSalas.transform) Destroy(hijo.gameObject);
-            }
-            _estadoSalas.text = salas.Count == 0 ? "No hay salas públicas. ¡Crea una!" : "";
-            _estadoSalas.gameObject.SetActive(salas.Count == 0);
-
-            foreach (var s in salas)
-            {
-                var sala = s;
-                var fila = Fila("Sala", _listaSalas, 20);
-                fila.gameObject.AddComponent<Image>().color = Campo;
-                fila.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(28, 16, 10, 10);
-                Alto(fila.gameObject, 110);
-
-                var anfitrion = sala.Jugador(sala.hostUid)?.alias ?? "";
-                var nombre = Texto("Nombre", fila, $"{sala.nombre}\n<size=26><color=#9E9E9E>Anfitrión: {anfitrion}</color></size>",
-                                   34, TextoCol, TextAnchor.MiddleLeft, true);
-                nombre.supportRichText = true;
-                Flexible(nombre.gameObject);
-                var plazas = Texto("Plazas", fila, $"{sala.jugadores.Count}/{sala.maxJugadores}", 36, Dorado);
-                Ancho(plazas.gameObject, 140);
-                var entrar = Boton("Entrar", fila, "ENTRAR", Verde, Color.white, 34, () => EntrarEnSala(sala.id));
-                Ancho(entrar.gameObject, 240);
-            }
-        }
-
-        async void CrearSala()
-        {
-            if (_ocupado) return;
-            _ocupado = true;
-            Cargando(true);
-            try
-            {
-                var id = await SalasService.CrearSalaAsync(_modo, ModoJuegoInfo.EnSolitario(_modo) ? "" : _nombreSala.text);
-                IrASala(id);
-            }
-            catch (Exception e) { _aviso.Mostrar(Tareas.Mensaje(e), 5f, true); }
-            finally { _ocupado = false; Cargando(false); }
-        }
-
-        async void EntrarEnSala(string salaId)
-        {
-            if (_ocupado) return;
-            _ocupado = true;
-            Cargando(true);
-            try
-            {
-                await SalasService.UnirseAsync(salaId);
-                IrASala(salaId);
-            }
-            catch (Exception e)
-            {
-                _aviso.Mostrar(Tareas.Mensaje(e), 5f, true);
-                _refrescarEn = 0;
-            }
-            finally { _ocupado = false; Cargando(false); }
-        }
-
-        void IrASala(string salaId)
-        {
-            SesionPartida.Modo = _modo;
-            SesionPartida.SalaId = salaId;
+            SesionPartida.Modo = modo;
+            SesionPartida.SalaId = null;
             IrA(escenaSeleccionEquipo);
         }
 
