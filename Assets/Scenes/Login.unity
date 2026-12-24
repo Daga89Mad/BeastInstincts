@@ -240,7 +240,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: eba6f03f60e6f29408ae112a1b325f83, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BeastInstincts.Auth.LoginScreen
-  escenaSiguiente: CharacterCreation
+  escenaSiguiente: MenuPrincipal
   logo: {fileID: 0}
   entrarAutomaticamente: 1
 --- !u!4 &1928031380

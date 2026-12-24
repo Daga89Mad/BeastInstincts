@@ -1,12 +1,12 @@
 # Menú principal, Equipamiento y salas
 
-Flujo: **Login → MenuPrincipal → (Equipamiento | Partidas → salas → SeleccionEquipo → partida)**.
+Flujo: **Login → MenuPrincipal → (Equipamiento | Partidas → modo → SeleccionEquipo: elegir 3 personajes → crear o entrar en sala → lobby → partida)**.
 Todo va contra la base de datos de Firestore `beastinstincts` (`BeastFirestore.Instancia`) y
 necesita el símbolo `BEAST_FIREBASE`, igual que el login.
 
 ## Crear las escenas
 
-En Unity: **Tools > Beast Instincts > Crear escenas de menú y salas**. Crea en `Assets/Scenes`:
+Las escenas ya están en el repositorio y en Build Settings. Para regenerarlas, en Unity: **Tools > Beast Instincts > Crear escenas de menú y salas**. Crea en `Assets/Scenes`:
 
 - `MenuPrincipal.unity`: el menú.
 - `Equipamiento.unity`: copia de `CharacterCreation` en modo equipamiento.
@@ -21,7 +21,7 @@ Si cambias `CharacterCreation`, vuelve a ejecutar el menú para regenerar `Equip
 | Opción | Qué hace |
 |---|---|
 | Equipamiento | Abre la escena Equipamiento. |
-| Partidas | Campaña, Cooperativo, Competitivo y Torneos (deshabilitado, próximamente). Cada modo abre la ventana de salas: **Crear sala** o **Entrar** en una pública (la lista se actualiza sola cada 10 s). |
+| Partidas | Campaña, Cooperativo, Competitivo y Torneos (deshabilitado, próximamente). Cada modo abre SeleccionEquipo. |
 | Ranking, Amigos | Próximamente. |
 | Perfil | Alias, tipo de cuenta, nivel, experiencia y oro de `Jugadores/{uid}`. Cerrar sesión. |
 | Ajustes | Volumen general y de música (en el dispositivo). Cerrar sesión. |
@@ -42,7 +42,9 @@ Firestore: `Jugadores/{uid}/Personajes/{modelo}`
 
 ## Salas y SeleccionEquipo
 
-Al crear una sala o entrar en una pública se abre `SeleccionEquipo`:
+`SeleccionEquipo` primero deja elegir los personajes y después la sala:
+
+- **BUSCAR SALA** abre la ventana de salas: **Crear sala** o **Entrar** en una pública (la lista se actualiza sola cada 10 s). En campaña el botón es **JUGAR**: crea una sala privada y empieza.
 
 - Arriba, el nombre de la sala y **Salir** (te quita de la sala; si se queda vacía se borra y, si
   sales siendo el anfitrión, el anfitrión pasa al siguiente).

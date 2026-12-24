@@ -1,10 +1,12 @@
 // Assets/Scripts/Salas/SeleccionEquipoScreen.cs
 //
-// Escena SeleccionEquipo: se entra al crear una sala o al unirse a una pública.
-//   · Muestra en 3D los 3 personajes activos del jugador (de su colección,
+// Escena SeleccionEquipo: se entra desde Partidas tras elegir el modo.
+//   1) Personajes: muestra en 3D los 3 personajes activos del jugador (de su colección,
 //     con el equipamiento guardado). Si tiene menos de 3 activos, completa
 //     con otros personajes.
 //   · "Cambiar" sustituye uno de ellos por otro personaje.
+//   2) Sala: "BUSCAR SALA" abre la ventana para crear sala o entrar en una
+//      pública (en campaña, "JUGAR" crea una sala privada y empieza).
 //   · "EMPEZAR" guarda los 3 personajes en la sala y marca al jugador como
 //     listo. Mientras está listo no se pueden cambiar (puede cancelarlo).
 //   · A la derecha, la sala en tiempo real: jugadores y quién está listo.
@@ -69,6 +71,7 @@ namespace BeastInstincts.Salas
         RectTransform _listaCambiar;
         Aviso _aviso;
         GameObject _cargando;
+        VentanaSalas _ventana;
 
         // Sala
         IDisposable _escucha;
@@ -80,6 +83,7 @@ namespace BeastInstincts.Salas
         string _uid;
 
         bool EstoyListo => _sala?.Jugador(_uid)?.listo ?? false;
+        bool EnSala => !string.IsNullOrEmpty(SesionPartida.SalaId);
 
         // ───────────────────────────────────────────────────────────
         // CICLO DE VIDA
@@ -104,14 +108,8 @@ namespace BeastInstincts.Salas
                 MontarEquipoInicial();
                 PintarEquipo();
 
-                if (string.IsNullOrEmpty(SesionPartida.SalaId))
-                {
-                    _estadoSala.text = "No estás en ninguna sala.";
-                }
-                else
-                {
-                    _escucha = SalasService.Escuchar(SesionPartida.SalaId, AlCambiarSala, AlFallarEscucha);
-                }
+                if (EnSala) Escuchar(SesionPartida.SalaId);
+                else PintarSinSala();
             }
             catch (Exception e)
             {
@@ -235,6 +233,55 @@ namespace BeastInstincts.Salas
         // SALA
         // ───────────────────────────────────────────────────────────
 
+        void PintarSinSala()
+        {
+            var modo = SesionPartida.Modo;
+            _titulo.text = $"{ModoJuegoInfo.Nombre(modo)}   <size=30><color=#9E9E9E>{ModoJuegoInfo.Descripcion(modo)}</color></size>";
+            _txtJugadores.text = "SALA";
+            Vaciar(_listaJugadores);
+            _estadoSala.text = ModoJuegoInfo.EnSolitario(modo)
+                ? "Elige tus 3 personajes y pulsa JUGAR."
+                : "Elige tus 3 personajes y pulsa BUSCAR SALA para crear una o entrar en una pública.";
+            RefrescarBotones();
+        }
+
+        void Escuchar(string salaId)
+        {
+            SesionPartida.SalaId = salaId;
+            _escucha?.Dispose();
+            _escucha = SalasService.Escuchar(salaId, AlCambiarSala, AlFallarEscucha);
+            _estadoSala.text = "Entrando en la sala...";
+            RefrescarBotones();
+        }
+
+        /// Sin sala: abre la ventana de salas (o, en campaña, crea la sala y empieza).
+        async void BuscarSala()
+        {
+            var modo = SesionPartida.Modo;
+            if (!ModoJuegoInfo.EnSolitario(modo))
+            {
+                _ventana.Abrir(modo, Escuchar);
+                return;
+            }
+            _ocupado = true;
+            RefrescarBotones();
+            Cargando(true);
+            try
+            {
+                var id = await SalasService.CrearSalaAsync(modo, "");
+                if (this == null) return;
+                await SalasService.MarcarListoAsync(id, _equipo);
+                if (this == null) return;
+                Escuchar(id);
+            }
+            catch (Exception e) { if (this != null) _aviso.Mostrar(Tareas.Mensaje(e), 5f, true); }
+            finally
+            {
+                _ocupado = false;
+                if (this != null) { Cargando(false); RefrescarBotones(); }
+            }
+        }
+
         // Puede llegar desde otro hilo: solo se guarda y se aplica en Update.
         void AlCambiarSala(Sala s)
         {
@@ -311,7 +358,14 @@ namespace BeastInstincts.Salas
 
         async void Empezar()
         {
-            if (_ocupado || _sala == null) return;
+            if (_ocupado) return;
+            if (!EnSala)
+            {
+                if (_equipo.Count < TamEquipo) { _aviso.Mostrar($"Necesitas {TamEquipo} personajes.", 3f, true); return; }
+                BuscarSala();
+                return;
+            }
+            if (_sala == null) return;
             _ocupado = true;
             RefrescarBotones();
             try
@@ -401,10 +455,14 @@ namespace BeastInstincts.Salas
         {
             bool listo = EstoyListo;
             bool bloqueado = _ocupado || _saliendo || _partidaIniciada;
+            bool esperandoSala = EnSala && _sala == null;
             for (int i = 0; i < TamEquipo; i++)
-                if (_btnCambiar[i] != null) _btnCambiar[i].interactable = !listo && !bloqueado && _sala != null;
-            _btnEmpezar.interactable = !bloqueado && _sala != null && _equipo.Count >= TamEquipo;
-            TextoBoton(_btnEmpezar, _ocupado ? "..." : listo ? "CANCELAR LISTO" : "EMPEZAR");
+                if (_btnCambiar[i] != null) _btnCambiar[i].interactable = !listo && !bloqueado;
+            _btnEmpezar.interactable = !bloqueado && !esperandoSala && _equipo.Count >= TamEquipo;
+            string texto = _ocupado ? "..."
+                         : !EnSala ? (ModoJuegoInfo.EnSolitario(SesionPartida.Modo) ? "JUGAR" : "BUSCAR SALA")
+                         : listo ? "CANCELAR LISTO" : "EMPEZAR";
+            TextoBoton(_btnEmpezar, texto);
             _btnEmpezar.GetComponent<Image>().color = listo ? BotonGris : Verde;
             _btnSalir.interactable = !_saliendo && !_partidaIniciada;
         }
@@ -415,6 +473,15 @@ namespace BeastInstincts.Salas
 
         void ConstruirVistas()
         {
+            // Si la escena no trae luz, se pone una de frente y desde arriba.
+            if (FindAnyObjectByType<Light>() == null)
+            {
+                var luz = new GameObject("Luz").AddComponent<Light>();
+                luz.type = LightType.Directional;
+                luz.intensity = 1.2f;
+                luz.shadows = LightShadows.Soft;
+                luz.transform.rotation = Quaternion.Euler(35f, 200f, 0f);
+            }
             for (int i = 0; i < TamEquipo; i++)
             {
                 var go = new GameObject("Personaje_" + (i + 1));
@@ -540,6 +607,9 @@ namespace BeastInstincts.Salas
             Estirar(Texto("Texto", velo.transform, "Cargando...", 48, TextoCol).rectTransform);
             _cargando = velo.gameObject;
             _aviso = Aviso.Crear(lienzo);
+            _ventana = VentanaSalas.Crear(lienzo, _aviso);
+            _cargando.transform.SetAsLastSibling();
+            _aviso.transform.SetAsLastSibling();
             RefrescarBotones();
         }
 

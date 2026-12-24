@@ -9,6 +9,15 @@ EditorBuildSettings:
     path: Assets/Scenes/Login.unity
     guid: d7d7f5358f11aec4cbadedcec8cf5c66
   - enabled: 1
+    path: Assets/Scenes/MenuPrincipal.unity
+    guid: 029f104ad83d418bb86ee50aaf5e94e7
+  - enabled: 1
+    path: Assets/Scenes/Equipamiento.unity
+    guid: 7c171f276c5f4c34b075e7f6b6b7f156
+  - enabled: 1
+    path: Assets/Scenes/SeleccionEquipo.unity
+    guid: 1b44605043b742a8951cf834d51d2f3f
+  - enabled: 1
     path: Assets/Underveil/CharacterCreation/Scenes/CharacterCreation.unity
     guid: a83d860df7690cc4a9b7e1403f92092e
   - enabled: 1
