@@ -426,6 +426,8 @@ namespace BeastInstincts.Salas
             // se deja la del primer personaje del equipo.
             var yo = s.Jugador(_uid);
             var lider = yo != null && yo.personajes.Count > 0 ? yo.personajes[0] : _equipo.FirstOrDefault();
+            var equipo = yo != null && yo.personajes.Count > 0 ? yo.personajes : _equipo;
+            SesionPartida.Equipo = equipo.Select(p => p.AApariencia().ToJson()).ToList();
             if (lider != null)
             {
                 PlayerPrefs.SetString(CharacterCreationController.PlayerPrefsKey, lider.AApariencia().ToJson());

@@ -201,5 +201,7 @@ namespace BeastInstincts.Salas
     {
         public static ModoJuego Modo = ModoJuego.Cooperativo;
         public static string SalaId;
+        /// Los 3 personajes con los que se juega (CharacterAppearance en JSON), para el tablero.
+        public static List<string> Equipo = new List<string>();
     }
 }

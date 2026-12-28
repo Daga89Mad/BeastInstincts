@@ -15,12 +15,18 @@ namespace Underveil.CoopBoard.Combat
         public bool fled;
         public bool Alive => hp > 0 && !fled;
 
+        // Mejoras de objetos, hasta el final del combate
+        public int bonusSwords;    // +espadas en cada ataque
+        public int bonusShields;   // +escudos en cada defensa
+        public int bonusDamage;    // +daño por espada
+
         // Ronda actual
         public CombatAction action;
         public int[] faces;
+        public int itemIndex = -1;   // con action == Item: índice en ChestLoot.Items
     }
 
-    public enum BattleEventKind { Flee, BossMoveCount, Duel, Strike }
+    public enum BattleEventKind { Flee, BossMoveCount, Duel, Strike, Item, Stunned }
 
     /// <summary>Paso visual del combate. El BossBattleManager los reproduce en orden.</summary>
     public class BattleEvent
@@ -35,7 +41,12 @@ namespace Underveil.CoopBoard.Combat
         public int[] bossFaces;
         public bool playerRollUsed;           // en Duel: el ataque del jugador ya se aplicó antes → solo cuenta su defensa
 
-        public int damageToBoss;              // Duel / Strike
+        public LootEffect itemEffect;         // Item
+        public string itemName;
+        public string targetId;               // Item (Revive): a quién levanta
+        public int value;                     // Item: PV curados, daño mágico, mejora…
+
+        public int damageToBoss;              // Duel / Strike / Item (Magic)
         public int damageToPlayer;            // Duel
         public int bossHpAfter;
         public int playerHpAfter;
@@ -66,17 +77,64 @@ namespace Underveil.CoopBoard.Combat
     ///     · Jugador que huyó sin éxito: no se defiende (el ataque del jefe entra entero).
     ///  4. El ataque del jugador cuenta una sola vez: si recibe varios movimientos, en los siguientes solo
     ///     se usan sus escudos (si defendió). Si atacó y el jefe no le eligió, su ataque entra sin oposición.
+    ///  0. Antes de todo se usan los objetos (ChestLoot): curar, mejoras para el resto del combate, daño
+    ///     mágico, aturdir al jefe (no hace movimientos esa ronda), huida segura o levantar a un K.O.
+    ///     Quien usa un objeto no ataca ni se defiende esa ronda.
     /// </summary>
     public static class BossCombatResolver
     {
         public const int PlayerSwordDamage = 20;
         public const int BossSwordDamage = 25;
 
-        public static BossRoundResult Resolve(List<Fighter> fighters, int bossHp, int seed)
+        /// <param name="fighters">Los que juegan la ronda (en pie), en orden de tarjeta.</param>
+        /// <param name="allies">Todos los luchadores en orden de tarjeta (para levantar a un K.O.). Null = fighters.</param>
+        /// <param name="bossSwordDamage">Daño por espada del enemigo (0 = BossSwordDamage).</param>
+        public static BossRoundResult Resolve(List<Fighter> fighters, int bossHp, int seed, List<Fighter> allies = null, int bossSwordDamage = 0)
         {
+            if (bossSwordDamage <= 0) bossSwordDamage = BossSwordDamage;
             var rng = new Random(seed);
             var res = new BossRoundResult { bossHp = bossHp };
             var byId = fighters.ToDictionary(f => f.id);
+            allies = allies ?? fighters;
+
+            // 0. Objetos
+            bool stunned = false;
+            foreach (var f in fighters.Where(f => f.Alive && f.action == CombatAction.Item))
+            {
+                var item = f.itemIndex >= 0 && f.itemIndex < ChestLoot.Items.Length ? ChestLoot.Items[f.itemIndex] : null;
+                if (item == null || item.kind != LootKind.Consumable) continue;
+                var ev = new BattleEvent { kind = BattleEventKind.Item, playerId = f.id, itemEffect = item.effect, itemName = item.name };
+                switch (item.effect)
+                {
+                    case LootEffect.Heal:
+                        int before = f.hp;
+                        f.hp = item.amount <= 0 ? f.maxHp : Math.Min(f.maxHp, f.hp + item.amount);
+                        ev.value = f.hp - before;
+                        break;
+                    case LootEffect.Attack: f.bonusSwords += item.amount; ev.value = item.amount; break;
+                    case LootEffect.Defense: f.bonusShields += item.amount; ev.value = item.amount; break;
+                    case LootEffect.Power: f.bonusDamage += item.amount; ev.value = item.amount; break;
+                    case LootEffect.Magic:
+                        ev.damageToBoss = Math.Min(res.bossHp, item.amount);
+                        res.bossHp -= ev.damageToBoss;
+                        break;
+                    case LootEffect.Stun: stunned = true; break;
+                    case LootEffect.Escape: f.fled = true; break;
+                    case LootEffect.Revive:
+                        var ko = allies.FirstOrDefault(a => a.hp <= 0 && !a.fled);
+                        if (ko != null)
+                        {
+                            ko.hp = Math.Max(1, ko.maxHp * item.amount / 100);
+                            ev.targetId = ko.id;
+                            ev.value = ko.hp;
+                        }
+                        break;
+                }
+                ev.bossHpAfter = res.bossHp;
+                ev.playerHpAfter = f.hp;
+                res.events.Add(ev);
+            }
+            if (res.bossHp <= 0) return res;
 
             // 1. Huidas
             foreach (var f in fighters.Where(f => f.Alive && f.action == CombatAction.Flee))
@@ -89,7 +147,9 @@ namespace Underveil.CoopBoard.Combat
             var targets = fighters.Where(f => f.Alive).ToList();
             var attacked = new HashSet<string>();   // jugadores cuyo ataque ya se ha aplicado
 
-            if (targets.Count > 0)
+            if (stunned && targets.Count > 0)
+                res.events.Add(new BattleEvent { kind = BattleEventKind.Stunned, bossHpAfter = res.bossHp });
+            if (targets.Count > 0 && !stunned)
             {
                 // 2. Nº de movimientos y orden de objetivos
                 int moves = 1;
@@ -134,18 +194,19 @@ namespace Underveil.CoopBoard.Combat
 
                     bool playerAttacks = p.action == CombatAction.Attack && !attacked.Contains(p.id);
                     ev.playerRollUsed = p.action == CombatAction.Attack && attacked.Contains(p.id);
-                    int pSw = playerAttacks ? CombatDice.Count(p.action, p.faces, DieFace.Sword) : 0;
-                    int pSh = p.action == CombatAction.Defend ? CombatDice.Count(p.action, p.faces, DieFace.Shield) : 0;
+                    int pSw = playerAttacks ? CombatDice.Count(p.action, p.faces, DieFace.Sword) + p.bonusSwords : 0;
+                    int pSh = p.action == CombatAction.Defend ? CombatDice.Count(p.action, p.faces, DieFace.Shield) + p.bonusShields : 0;
 
                     if (playerAttacks)
                     {
                         attacked.Add(p.id);
+                        int perSword = PlayerSwordDamage + p.bonusDamage;
                         ev.damageToBoss = ev.bossAction == CombatAction.Defend
-                            ? Math.Max(0, pSw - bSh) * PlayerSwordDamage
-                            : pSw * PlayerSwordDamage;
+                            ? Math.Max(0, pSw - bSh) * perSword
+                            : pSw * perSword;
                     }
                     if (ev.bossAction == CombatAction.Attack)
-                        ev.damageToPlayer = Math.Max(0, bSw - pSh) * BossSwordDamage;
+                        ev.damageToPlayer = Math.Max(0, bSw - pSh) * bossSwordDamage;
 
                     res.bossHp = Math.Max(0, res.bossHp - ev.damageToBoss);
                     p.hp = Math.Max(0, p.hp - ev.damageToPlayer);
@@ -160,7 +221,7 @@ namespace Underveil.CoopBoard.Combat
             {
                 if (res.bossHp <= 0) break;
                 if (f.hp <= 0 || f.fled || f.action != CombatAction.Attack || attacked.Contains(f.id)) continue;
-                int dmg = CombatDice.Count(f.action, f.faces, DieFace.Sword) * PlayerSwordDamage;
+                int dmg = (CombatDice.Count(f.action, f.faces, DieFace.Sword) + f.bonusSwords) * (PlayerSwordDamage + f.bonusDamage);
                 res.bossHp = Math.Max(0, res.bossHp - dmg);
                 res.events.Add(new BattleEvent { kind = BattleEventKind.Strike, playerId = f.id, damageToBoss = dmg, bossHpAfter = res.bossHp, playerHpAfter = f.hp });
             }

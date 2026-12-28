@@ -78,6 +78,55 @@ Entrar, marcarse listo y salir van en transacción, como `seleccionarEjercito` d
 dos jugadores a la vez no se pisen. La lista pública solo usa filtros de igualdad (`modo`, `estado`,
 `esPrivada`), así que no hace falta crear índices.
 
+## Tablero cooperativo conectado a la sala
+
+Al pulsar Empezar en el lobby se guardan `SesionPartida.SalaId` y `SesionPartida.Equipo` (los 3
+personajes) y se carga la mazmorra. `CoopBoardTurnManager` usa entonces `SalaCoopMatchService`, que
+escribe en el mismo documento de la sala; ya no hay compañero simulado.
+
+- Cada jugador lleva sus 3 personajes. En su turno cada personaje tira su dado y se mueve; el botón
+  dice "Siguiente personaje" hasta el último, que dice "Cerrar turno".
+- La ronda termina cuando los dos jugadores han cerrado su turno. Cada uno puede estar en una sala
+  distinta del mapa: al compañero solo se le ve si está en la misma sala, y si no, se avisa de dónde está.
+- Combate contra el jefe: lucha quien esté dentro, cada jugador con sus 3 personajes, y cada uno
+  ve su propia pantalla. Quien entra solo pelea solo, sin esperar. Si entran los dos a la vez, pelean
+  juntos. En un jefe normal el compañero puede entrar más tarde a ayudar: se une en la ronda siguiente
+  a la última cerrada y recibe la vida del jefe y de cada luchador del campo `_estado`. En el jefe
+  final no se puede entrar con el combate empezado. Qué jefe es el final se cambia en `BossRules`
+  (de momento, provisionalmente, el jefe de la planta 3 del mapa de la partida).
+  En cada ronda el jugador elige Atacar, Defender o Huir para cada personaje en pie. Todos resuelven
+  la ronda igual (misma semilla: id de la sala + jefe). Mientras uno lucha, el otro sigue jugando en
+  la mazmorra sin esperarle.
+  El botón "Objeto" usa un consumible de la bolsa en lugar de atacar, defender o huir: curar, más
+  espadas o escudos o daño por espada hasta el final del combate, daño mágico, aturdir al jefe esa
+  ronda, huida segura o levantar al primer aliado K.O. Quien usa un objeto no se defiende esa ronda.
+- Si se da Play directamente en la escena de la mazmorra, sin sala, se juega en solitario para
+  probar (`simulatePartnerWithoutRoom` en el inspector activa el compañero simulado).
+
+Campos que se añaden a `Partidas/{salaId}` (cada jugador escribe solo los suyos, así que las reglas
+de arriba ya los cubren):
+
+```
+partida: {
+  tablero: {
+    <uid>: { escena, x, y, pos: [x0, y0, x1, y1, x2, y2], tiradas: [3, 5, 1],
+             lastEndedRound, lastRoll, updatedAt }
+  },
+  "jefe-<escena>": {
+    <uid>: { activo, desdeRonda, escena, pos, tiradas: [acción y dados de cada personaje],
+             lastEndedRound, ... },
+    _estado: "{round, bossHp, fighters: [{id, hp, fled}]}"   // tras la última ronda resuelta
+  }
+}
+salasDescubiertas: ["CoopDungeon3D", ...]   // salas del mapa que ha visto cualquiera de los dos
+cofresAbiertos: ["<id de cofre>", ...]     // cofres abiertos por cualquiera; dan las llaves (5 para la planta 4)
+criaturasVencidas: ["<id de criatura>", ...]   // criaturas del mapa ya vencidas
+bolsas: { <uid>: { "<id de objeto>": cantidad } }   // bolsa de objetos de cada jugador (ChestLoot)
+```
+
+La ronda actual es la menor `lastEndedRound` de los dos más uno. `SalaMapaSync` guarda las salas
+descubiertas y le dice al mapa en qué sala está el compañero.
+
 ## Reglas de Firestore
 
 En Firebase Console > Firestore > base de datos `beastinstincts` > Reglas, añade esto a las que ya tienes:
@@ -115,5 +164,4 @@ En Firebase Console > Firestore > base de datos `beastinstincts` > Reglas, añad
 - Escenas de juego de campaña y competitivo.
 - Si un jugador cierra la app dentro de una sala sin pulsar Salir, se queda en ella. Habrá que
   limpiar salas viejas (por ejemplo con una Cloud Function) como en WarZero.
-- La escena `CoopDungeon3D` todavía usa su propio emparejamiento (`coopMatches`, símbolo
-  `FIREBASE_COOP`) y solo el primer personaje del equipo. Hay que conectarla con la sala.
+- Si el primero en llegar al jefe se cansa de esperar, no tiene botón para volver a la mazmorra.
