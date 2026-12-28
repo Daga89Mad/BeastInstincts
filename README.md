@@ -15,6 +15,13 @@ texturas, animaciones y ScriptableObjects).
 Las salas extra del tablero 3D (BossRoom3D, RectRoom3D, StairsRoom3D...) se generan desde
 **Underveil ▸ Coop Board ▸ Regenerar todas las salas** y hay que añadirlas a Build Settings.
 
+## Mapa de cada partida
+Al entrar en una partida se genera un mapa nuevo con 3 plantas unidas por el ascensor
+(`Assets/Underveil/CoopBoard/Scripts/Map`). En cada planta hay una sala con ascensor
+(LowerRoom3D, StairsRoom3D o Floor1Room3D), una sala normal y un jefe, repartidos al azar.
+Las 9 salas tienen que estar en Build Settings. La semilla sale del id de la sala online, así que
+los dos jugadores tienen el mismo mapa. El botón **MAPA** enseña lo descubierto hasta el momento.
+
 ## Firebase
 El modo online usa Firebase Auth + Firestore tras el símbolo `FIREBASE_COOP`
 (ver `Assets/Underveil/CoopBoard/LEEME.md`). El SDK de Firebase y los ficheros

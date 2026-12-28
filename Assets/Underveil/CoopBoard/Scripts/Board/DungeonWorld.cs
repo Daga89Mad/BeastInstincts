@@ -15,17 +15,11 @@ namespace Underveil.CoopBoard
     }
 
     /// <summary>
-    /// Mapa del mundo: salas (escenas), su mapa por defecto, a qué escena lleva cada puerta 'D'
-    /// según el lado del muro exterior en el que está, plantas del ascensor y jefes.
+    /// Salas del mundo (escenas): su mapa por defecto, su nombre y sus jefes, y a qué sala lleva cada puerta
+    /// 'D' y cada planta del ascensor en la partida en curso.
     ///
-    ///  Sala inicial ─ arriba ──► Sala alargada        (abajo vuelve)
-    ///               ─ derecha ─► Sala del ascensor     (izquierda vuelve)   ← planta 0
-    ///               ─ izquierda► Jefe rojo             (al ganar o huir se vuelve)
-    ///
-    ///  Ascensor:  planta +2 Sala alargada superior ─ abajo ► planta +1 · izquierda ► Jefe verde
-    ///             planta +1 Sala de la planta 1    ─ izquierda ► Jefe azul · derecha ► sala alargada superior
-    ///             planta  0 Sala del ascensor
-    ///             planta −1 Sala inferior
+    /// La colocación cambia en cada partida: la genera DungeonPlanner y la guarda DungeonMap. Cada sala sale
+    /// una sola vez, así que el nombre de la escena la identifica.
     ///
     /// Al cambiar de sala se guarda de dónde vienes (LastScene) para aparecer delante de la puerta de vuelta,
     /// o dentro del ascensor si has llegado en él (ArrivedByElevator).
@@ -35,10 +29,10 @@ namespace Underveil.CoopBoard
         public const string Main = "CoopDungeon3D";
         public const string Boss = "BossRoom3D";
         public const string Rect = "RectRoom3D";
-        public const string Stairs = "StairsRoom3D";        // sala del ascensor (planta 0)
-        public const string Lower = "LowerRoom3D";          // planta −1
-        public const string Floor1 = "Floor1Room3D";        // planta +1
-        public const string UpperRect = "UpperRectRoom3D";  // planta +2
+        public const string Stairs = "StairsRoom3D";        // con ascensor
+        public const string Lower = "LowerRoom3D";          // con ascensor
+        public const string Floor1 = "Floor1Room3D";        // con ascensor
+        public const string UpperRect = "UpperRectRoom3D";
         public const string BossBlue = "BossBlue3D";
         public const string BossGreen = "BossGreen3D";
 
@@ -47,26 +41,15 @@ namespace Underveil.CoopBoard
         /// <summary>true si hemos llegado en ascensor (se aparece dentro de él).</summary>
         public static bool ArrivedByElevator;
 
-        private static readonly Dictionary<string, Dictionary<DoorSide, string>> Links = new Dictionary<string, Dictionary<DoorSide, string>>
-        {
-            [Main] = new Dictionary<DoorSide, string> { [DoorSide.Top] = Rect, [DoorSide.Right] = Stairs, [DoorSide.Left] = Boss },
-            [Rect] = new Dictionary<DoorSide, string> { [DoorSide.Bottom] = Main },
-            [Stairs] = new Dictionary<DoorSide, string> { [DoorSide.Left] = Main },
-            [Floor1] = new Dictionary<DoorSide, string> { [DoorSide.Left] = BossBlue, [DoorSide.Right] = UpperRect },
-            [UpperRect] = new Dictionary<DoorSide, string> { [DoorSide.Bottom] = Floor1, [DoorSide.Left] = BossGreen },
-        };
+        /// <summary>Plantas comunicadas por el ascensor en esta partida (de abajo arriba).</summary>
+        public static (int floor, string scene)[] ElevatorFloors => DungeonMap.Plan.elevatorFloors;
 
-        /// <summary>Plantas comunicadas por el ascensor (de abajo arriba).</summary>
-        public static readonly (int floor, string scene)[] ElevatorFloors =
-        {
-            (-1, Lower), (0, Stairs), (1, Floor1), (2, UpperRect),
-        };
-
+        // returnScene se rellena en TryBoss: depende de la partida
         private static readonly Dictionary<string, BossInfo> Bosses = new Dictionary<string, BossInfo>
         {
-            [Boss] = new BossInfo("Centinela del Velo", new Color(1f, 0.1f, 0.15f), Main),
-            [BossBlue] = new BossInfo("Guardián Abisal", new Color(0.15f, 0.4f, 1f), Floor1),
-            [BossGreen] = new BossInfo("Coloso Esmeralda", new Color(0.15f, 0.95f, 0.35f), UpperRect),
+            [Boss] = new BossInfo("Centinela del Velo", new Color(1f, 0.1f, 0.15f), null),
+            [BossBlue] = new BossInfo("Guardián Abisal", new Color(0.15f, 0.4f, 1f), null),
+            [BossGreen] = new BossInfo("Coloso Esmeralda", new Color(0.15f, 0.95f, 0.35f), null),
         };
 
         private static readonly Dictionary<string, string> Names = new Dictionary<string, string>
@@ -75,14 +58,22 @@ namespace Underveil.CoopBoard
             [Boss] = "la sala del jefe",
             [Rect] = "la sala alargada",
             [Stairs] = "la sala del ascensor",
-            [Lower] = "la sala inferior",
-            [Floor1] = "la sala de la planta 1",
-            [UpperRect] = "la sala alargada superior",
+            [Lower] = "la sala del ascensor",
+            [Floor1] = "la sala del ascensor",
+            [UpperRect] = "la sala de las brasas",
             [BossBlue] = "la guarida del Guardián Abisal",
             [BossGreen] = "la guarida del Coloso Esmeralda",
         };
 
+        /// <summary>Mapa de la sala con las puertas de esta partida (null si no es una sala).</summary>
         public static string MapFor(string scene)
+        {
+            var room = DungeonMap.Plan.Find(scene);
+            return room == null ? null : DungeonPlanner.MapWithDoors(DungeonMap.Plan, room, BaseMapFor(scene));
+        }
+
+        /// <summary>Mapa por defecto de la sala, antes de colocarle las puertas de la partida.</summary>
+        public static string BaseMapFor(string scene)
         {
             switch (scene)
             {
@@ -101,7 +92,18 @@ namespace Underveil.CoopBoard
 
         public static string NameOf(string scene) => scene != null && Names.TryGetValue(scene, out var n) ? n : scene;
 
-        public static bool TryBoss(string scene, out BossInfo info) => Bosses.TryGetValue(scene ?? "", out info);
+        /// <summary>¿Es una escena de la mazmorra?</summary>
+        public static bool IsRoom(string scene) => scene != null && Names.ContainsKey(scene);
+
+        /// <summary>Datos del jefe. returnScene es la sala vecina en esta partida (la inicial fuera de Play).</summary>
+        public static bool TryBoss(string scene, out BossInfo info)
+        {
+            if (!Bosses.TryGetValue(scene ?? "", out info)) return false;
+            info.returnScene = Main;
+            if (Application.isPlaying)   // el constructor de escenas también lo usa, y ahí no hay partida
+                foreach (var target in DungeonMap.Plan.Find(scene).links.Values) info.returnScene = target;
+            return true;
+        }
 
         public static bool IsBoss(string scene) => scene != null && Bosses.ContainsKey(scene);
 
@@ -118,8 +120,8 @@ namespace Underveil.CoopBoard
         /// <summary>Escena a la que lleva la puerta de 'cell' en la sala 'scene' (null si no está enlazada).</summary>
         public static string Target(string scene, DungeonLayout layout, Vector2Int cell)
         {
-            if (scene == null || !Links.TryGetValue(scene, out var sides)) return null;
-            return sides.TryGetValue(SideOf(layout, cell), out var t) ? t : null;
+            var room = DungeonMap.Plan.Find(scene);
+            return room != null && room.links.TryGetValue(SideOf(layout, cell), out var t) ? t : null;
         }
 
         /// <summary>Puerta de esta sala que lleva a 'otherScene' (para aparecer delante al volver).</summary>
