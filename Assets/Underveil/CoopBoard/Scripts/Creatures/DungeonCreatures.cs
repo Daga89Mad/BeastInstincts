@@ -69,7 +69,7 @@ namespace Underveil.CoopBoard
                 root.position = board.CellToWorld(_walk.CellAt(c.index, round));
                 root.rotation = Quaternion.Euler(0, UnityEngine.Random.Range(0, 4) * 90f, 0);
                 var t = new Token { creature = c, root = root };
-                if (Alive(c)) t.rig = CreatureRig.Create(root, c.enemy.folder, c.enemy.height);
+                if (Alive(c)) t.rig = CreatureRig.Create(root, c.enemy.folder, c.enemy.animations, c.enemy.height);
                 _tokens.Add(t);   // en el mismo orden que CreatureWalk: el del índice
             }
         }

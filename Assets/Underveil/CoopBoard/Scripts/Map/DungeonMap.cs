@@ -344,7 +344,9 @@ namespace Underveil.CoopBoard
             string map = room != null ? DungeonPlanner.MapWithDoors(_plan, room, saved) : saved;   // la emboscada no es una sala del mapa
             // La sala del jefe final es una copia de otra: su cubo se vuelve a generar con su color
             bool recolor = DungeonWorld.TryBoss(scene, out var boss) && board.bossColor != boss.color;
-            var enemy = scene == DungeonWorld.Ambush ? FightEnemy : null;
+            var enemy = scene == DungeonWorld.Ambush ? FightEnemy
+                      : room == null || !room.boss ? null
+                      : room.floor == DungeonPlanner.FinalFloor ? DungeonCatalog.Current.finalBoss : DungeonCatalog.Current.floorBoss;
             var model = enemy != null ? enemy.model : EnemyModel.Cube;
             board.enemy = enemy;
             if (map == current && !recolor && board.enemyModel == model) return;

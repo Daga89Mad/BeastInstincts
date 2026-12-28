@@ -6,35 +6,27 @@ using UnityEngine.Playables;
 namespace Underveil.CoopBoard
 {
     /// <summary>
-    /// Modelo animado de una criatura, a partir de los archivos de Resources/{carpeta}:
+    /// Modelo animado de una criatura o de un jefe, a partir de los archivos de Resources/{carpeta}:
     ///   Modelo.fbx   malla sin esqueleto (Meshy), de pie y con los brazos caídos
+    ///   {último nombre de la carpeta}.mat
+    /// y de los de la carpeta de animaciones, que pueden compartir varios modelos:
     ///   Reposo.fbx   animación de Mixamo (solo esqueleto)
     ///   Ataque.fbx   animación de Mixamo (solo esqueleto)
-    ///   {último nombre de la carpeta}.mat
     ///
-    /// Como la malla no trae huesos, se le pone aquí un esqueleto con las articulaciones de 'Joints' y se reparte
+    /// Como la malla no trae huesos, se le pone aquí un esqueleto con las articulaciones de CreatureBody y se reparte
     /// cada vértice entre los huesos más cercanos. Un esqueleto de Mixamo invisible reproduce la animación y sus
     /// giros se pasan al de la malla en LateUpdate. Al andar, las piernas se mueven por código (no hay animación de andar).
     /// </summary>
     public class CreatureRig : MonoBehaviour
     {
-        private const float ModelHeight = 1.911f;   // altura de la malla con la que se midieron las articulaciones
-
-        private class Joint
-        {
-            public string name, parent;
-            public Vector3 pos, end;
-            public float radius;
-            public Quaternion toBind;
-        }
-
-        private static readonly List<Joint> Joints = BuildJoints();
         private static readonly Dictionary<string, (Mesh mesh, Material mat)> Shared = new Dictionary<string, (Mesh mesh, Material mat)>();
 
+        private CreatureBody _body;
         private Transform[] _bones, _source;
-        private Quaternion[] _delta;
+        private Quaternion[] _delta, _toBind;   // _toBind: del reposo de Mixamo a la postura de la malla
         private Transform _sourceRoot;
         private int[] _parent;
+        private float _hipsScale;
 
         private PlayableGraph _graph;
         private AnimationMixerPlayable _mixer;
@@ -52,25 +44,35 @@ namespace Underveil.CoopBoard
         /// <summary>Reproduce una vez el ataque y vuelve al reposo.</summary>
         public void Attack() { if (_attackLength > 0f) _attackTime = 0f; }
 
+        /// <summary>Tiñe el modelo sin tocar su material.</summary>
+        public void Tint(Color color)
+        {
+            var block = new MaterialPropertyBlock();
+            block.SetColor("_BaseColor", color);
+            GetComponent<SkinnedMeshRenderer>().SetPropertyBlock(block);
+        }
+
         // ───────────── Creación ─────────────
 
         /// <summary>Crea la criatura como hija de 'parent', con los pies en su origen y mirando a +Z. null si faltan los archivos.</summary>
-        public static CreatureRig Create(Transform parent, string folder, float height)
+        public static CreatureRig Create(Transform parent, string folder, string animations, float height)
         {
+            var body = CreatureBody.For(folder);
             var model = Resources.Load<GameObject>(folder + "/Modelo");
-            var idle = Resources.Load<GameObject>(folder + "/Reposo");
-            var idleClip = Clip(folder + "/Reposo");
-            var attackClip = Clip(folder + "/Ataque");
-            if (model == null || idle == null || idleClip == null || attackClip == null)
+            var idle = Resources.Load<GameObject>(animations + "/Reposo");
+            var idleClip = Clip(animations + "/Reposo");
+            var attackClip = Clip(animations + "/Ataque");
+            if (body == null || model == null || idle == null || idleClip == null || attackClip == null)
             {
-                Debug.LogError($"[Criaturas] Faltan archivos en Resources/{folder}.");
+                Debug.LogError($"[Criaturas] Faltan archivos en Resources/{folder} o Resources/{animations}, o sus articulaciones en CreatureBody.");
                 return null;
             }
 
             var go = new GameObject("Creature");
             go.transform.SetParent(parent, false);
-            go.transform.localScale = Vector3.one * (height / ModelHeight);
+            go.transform.localScale = Vector3.one * (height / body.height);
             var rig = go.AddComponent<CreatureRig>();
+            rig._body = body;
             if (!rig.Build(folder, model, idle, idleClip, attackClip)) { Destroy(go); return null; }
             return rig;
         }
@@ -90,31 +92,36 @@ namespace Underveil.CoopBoard
             foreach (var t in skel.GetComponentsInChildren<Transform>())
                 byName[t.name.Substring(t.name.LastIndexOf(':') + 1)] = t;
 
-            int n = Joints.Count;
+            var joints = _body.joints;
+            int n = joints.Count;
             _source = new Transform[n];
             _bones = new Transform[n];
             _delta = new Quaternion[n];
+            _toBind = new Quaternion[n];
             _parent = new int[n];
             for (int i = 0; i < n; i++)
             {
-                if (!byName.TryGetValue(Joints[i].name, out _source[i]))
+                if (!byName.TryGetValue(joints[i].name, out _source[i]))
                 {
-                    Debug.LogError($"[Criaturas] La animación de {folder} no tiene el hueso {Joints[i].name}.");
+                    Debug.LogError($"[Criaturas] La animación de {folder} no tiene el hueso {joints[i].name}.");
                     return false;
                 }
-                _parent[i] = Index(Joints[i].parent);
+                _parent[i] = _body.Index(joints[i].parent);
+                _toBind[i] = MixamoRest.ToBind(joints[i]);
             }
 
             for (int i = 0; i < n; i++)
             {
-                _bones[i] = new GameObject(Joints[i].name).transform;
+                _bones[i] = new GameObject(joints[i].name).transform;
                 _bones[i].SetParent(transform, false);
-                _bones[i].localPosition = Joints[i].pos;
+                _bones[i].localPosition = joints[i].pos;
             }
+
+            _hipsScale = (joints[_body.Index("LeftUpLeg")].pos.y - joints[_body.Index("LeftFoot")].pos.y) / MixamoRest.LegLength;
 
             if (!Shared.TryGetValue(folder, out var look) || look.mesh == null)
             {
-                look = (Skin(model), Resources.Load<Material>(folder + "/" + folder.Substring(folder.LastIndexOf('/') + 1)));
+                look = (Skin(model, _body), Resources.Load<Material>(folder + "/" + folder.Substring(folder.LastIndexOf('/') + 1)));
                 if (look.mesh == null) return false;
                 Shared[folder] = look;
             }
@@ -124,7 +131,7 @@ namespace Underveil.CoopBoard
             smr.bones = _bones;
             smr.rootBone = transform;
             smr.quality = SkinQuality.Bone4;   // en móvil la calidad general usa 2 huesos por vértice
-            smr.localBounds = new Bounds(new Vector3(0, 1f, 0), Vector3.one * 3f);
+            smr.localBounds = new Bounds(new Vector3(0, 1f, 0), Vector3.one * 5f);
 
             var anim = skel.GetComponent<Animator>();
             if (anim == null) anim = skel.AddComponent<Animator>();
@@ -181,25 +188,26 @@ namespace Underveil.CoopBoard
         private void LateUpdate()
         {
             if (_bones == null) return;
+            var joints = _body.joints;
             int n = _bones.Length;
             for (int i = 0; i < n; i++)
             {
-                _delta[i] = SourceRot(_source[i]) * Joints[i].toBind;
-                if (_walk > 0f) _delta[i] = Quaternion.Slerp(_delta[i], WalkPose(Joints[i].name), _walk);
+                _delta[i] = SourceRot(_source[i]) * _toBind[i];
+                if (_walk > 0f) _delta[i] = Quaternion.Slerp(_delta[i], WalkPose(joints[i].name), _walk);
                 _bones[i].localRotation = _delta[i];
             }
-            var hips = Joints[0].pos + (SourcePos(_source[0]) - HipsRest) * HipsScale;
-            _bones[0].localPosition = Vector3.Lerp(hips, Joints[0].pos, _walk);
+            var hips = joints[0].pos + (SourcePos(_source[0]) - MixamoRest.Hips) * _hipsScale;
+            _bones[0].localPosition = Vector3.Lerp(hips, joints[0].pos, _walk);
             for (int i = 1; i < n; i++)
             {
                 int p = _parent[i];
-                _bones[i].localPosition = _bones[p].localPosition + _delta[p] * (Joints[i].pos - Joints[p].pos);
+                _bones[i].localPosition = _bones[p].localPosition + _delta[p] * (joints[i].pos - joints[p].pos);
             }
 
             // Al andar, el pie más bajo siempre toca el suelo
             if (_walk <= 0f) return;
-            int l = Index("LeftFoot"), r = Index("RightFoot");
-            float gap = Mathf.Min(_bones[l].localPosition.y, _bones[r].localPosition.y) - Joints[l].pos.y;
+            int l = _body.Index("LeftFoot"), r = _body.Index("RightFoot");
+            float gap = Mathf.Min(_bones[l].localPosition.y, _bones[r].localPosition.y) - joints[l].pos.y;
             for (int i = 0; i < n; i++) _bones[i].localPosition += Vector3.down * (gap * _walk);
         }
 
@@ -234,7 +242,7 @@ namespace Underveil.CoopBoard
         // ───────────── Malla con huesos ─────────────
 
         /// <summary>Copia de la malla con sus vértices repartidos entre los huesos.</summary>
-        private static Mesh Skin(GameObject model)
+        private static Mesh Skin(GameObject model, CreatureBody body)
         {
             var filter = model.GetComponentInChildren<MeshFilter>();
             if (filter == null || filter.sharedMesh == null || !filter.sharedMesh.isReadable)
@@ -245,7 +253,7 @@ namespace Underveil.CoopBoard
             var mesh = Instantiate(filter.sharedMesh);
             mesh.name = model.name + " con huesos";
 
-            // Malla → espacio de las articulaciones: metros, pies en y = 0
+            // Malla → espacio de las articulaciones: metros, pies en y = 0 y cuerpo centrado en x = 0, z = 0
             var toRoot = filter.transform.localToWorldMatrix;   // el prefab está en el origen: incluye su giro y su escala
             var vertices = mesh.vertices;
             float min = float.MaxValue, max = float.MinValue;
@@ -255,29 +263,31 @@ namespace Underveil.CoopBoard
                 min = Mathf.Min(min, y);
                 max = Mathf.Max(max, y);
             }
-            float k = ModelHeight / (max - min);
-            toRoot = Matrix4x4.TRS(Vector3.down * (min * k), Quaternion.identity, Vector3.one * k) * toRoot;
+            float k = body.height / (max - min);
+            toRoot = Matrix4x4.TRS(Vector3.down * (min * k) - body.center, Quaternion.identity, Vector3.one * k) * toRoot;
 
             var weights = new BoneWeight[vertices.Length];
-            for (int i = 0; i < vertices.Length; i++) weights[i] = WeightsAt(toRoot.MultiplyPoint3x4(vertices[i]));
+            for (int i = 0; i < vertices.Length; i++) weights[i] = WeightsAt(body, toRoot.MultiplyPoint3x4(vertices[i]));
             mesh.boneWeights = weights;
 
-            var bind = new Matrix4x4[Joints.Count];
-            for (int i = 0; i < bind.Length; i++) bind[i] = Matrix4x4.Translate(-Joints[i].pos) * toRoot;
+            var bind = new Matrix4x4[body.joints.Count];
+            for (int i = 0; i < bind.Length; i++) bind[i] = Matrix4x4.Translate(-body.joints[i].pos) * toRoot;
             mesh.bindposes = bind;
             return mesh;
         }
 
-        private static BoneWeight WeightsAt(Vector3 v)
+        private static BoneWeight WeightsAt(CreatureBody body, Vector3 v)
         {
+            foreach (var part in body.rigid)
+                if (Distance(v, part.a, part.b) <= part.radius)
+                    return new BoneWeight { boneIndex0 = body.Index(part.bone), weight0 = 1f };
+
             var idx = new int[4];
             var w = new float[4];
-            for (int i = 0; i < Joints.Count; i++)
+            for (int i = 0; i < body.joints.Count; i++)
             {
-                var j = Joints[i];
-                var axis = j.end - j.pos;
-                float t = Mathf.Clamp01(Vector3.Dot(v - j.pos, axis) / axis.sqrMagnitude);
-                float d = (v - (j.pos + axis * t)).magnitude / j.radius;
+                var j = body.joints[i];
+                float d = Distance(v, j.pos, j.end) / j.radius;
                 float value = 1f / Mathf.Pow(Mathf.Max(d, 0.05f), 5f);
                 // Cada pierna y cada brazo, solo con su lado
                 if (j.pos.x != 0f) value *= Mathf.Clamp01((v.x * Mathf.Sign(j.pos.x) + 0.03f) / 0.06f);
@@ -298,72 +308,12 @@ namespace Underveil.CoopBoard
             };
         }
 
-        // ───────────── Articulaciones ─────────────
-
-        private static int Index(string name) => Joints.FindIndex(j => j.name == name);
-
-        // Esqueleto de Mixamo en su postura de reposo (brazos en cruz). No se lee del FBX porque Unity lo importa en la
-        // postura del primer fotograma de la animación.
-        private static readonly Vector3 HipsRest = new Vector3(0, 1.042749f, 0);
-        private const float HipsScale = 1.0474f;   // piernas de la malla / piernas de Mixamo
-
-        /// <summary>Deshace el reposo de cada hueso de Mixamo y lo lleva a la postura de la malla (brazos caídos).</summary>
-        private static Dictionary<string, Quaternion> ToBind => new Dictionary<string, Quaternion>
+        /// <summary>Distancia de un punto a un segmento.</summary>
+        private static float Distance(Vector3 v, Vector3 a, Vector3 b)
         {
-            ["Hips"] = new Quaternion(-0.00646f, 0f, 0f, 0.99998f),
-            ["Spine"] = new Quaternion(0.07372f, 0f, 0f, 0.99728f),
-            ["Spine1"] = new Quaternion(0.07372f, 0f, 0f, 0.99728f),
-            ["Spine2"] = new Quaternion(0.06086f, 0f, 0f, 0.99815f),
-            ["Neck"] = new Quaternion(0.06086f, 0f, 0f, 0.99815f),
-            ["Head"] = new Quaternion(0.06086f, 0f, 0f, 0.99815f),
-            ["LeftShoulder"] = new Quaternion(-0.56211f, 0.41326f, -0.57721f, 0.42436f),
-            ["LeftArm"] = new Quaternion(-0.67625f, 0.20660f, -0.67625f, 0.20660f),
-            ["LeftForeArm"] = new Quaternion(-0.74505f, 0.11563f, -0.60518f, 0.25550f),
-            ["LeftHand"] = new Quaternion(-0.76942f, 0.01066f, -0.61766f, 0.16241f),
-            ["LeftUpLeg"] = new Quaternion(0.00018f, -0.01347f, -0.99880f, 0.04712f),
-            ["LeftLeg"] = new Quaternion(-0.00152f, 0.04885f, -0.99782f, 0.04428f),
-            ["LeftFoot"] = new Quaternion(0f, 0.42910f, 0.90326f, 0f),
-            ["LeftToeBase"] = new Quaternion(0f, 0.70708f, 0.70713f, 0f),
-            ["RightShoulder"] = new Quaternion(-0.56211f, -0.41326f, 0.57721f, 0.42436f),
-            ["RightArm"] = new Quaternion(-0.67625f, -0.20660f, 0.67625f, 0.20660f),
-            ["RightForeArm"] = new Quaternion(-0.74505f, -0.11563f, 0.60518f, 0.25550f),
-            ["RightHand"] = new Quaternion(-0.76941f, -0.01066f, 0.61767f, 0.16241f),
-            ["RightUpLeg"] = new Quaternion(0.00018f, 0.01347f, 0.99880f, 0.04712f),
-            ["RightLeg"] = new Quaternion(-0.00151f, -0.04885f, 0.99782f, 0.04428f),
-            ["RightFoot"] = new Quaternion(0f, 0.42910f, 0.90326f, 0f),
-            ["RightToeBase"] = new Quaternion(0f, 0.70708f, 0.70713f, 0f),
-        };
-
-        /// <summary>
-        /// Articulaciones medidas sobre la malla del Espectro Óseo (metros; x = derecha de la criatura, z = delante).
-        /// Los padres van siempre antes que los hijos. Otra criatura con otra silueta necesitaría las suyas.
-        /// </summary>
-        private static List<Joint> BuildJoints()
-        {
-            var list = new List<Joint>();
-            var toBind = ToBind;
-            void Add(string name, string parent, float x, float y, float z, float ex, float ey, float ez, float radius) =>
-                list.Add(new Joint { name = name, parent = parent, pos = new Vector3(x, y, z), end = new Vector3(ex, ey, ez), radius = radius, toBind = toBind[name] });
-
-            Add("Hips", null, 0, 1.10f, -0.01f, 0, 1.20f, -0.02f, 0.15f);
-            Add("Spine", "Hips", 0, 1.20f, -0.02f, 0, 1.31f, -0.02f, 0.13f);
-            Add("Spine1", "Spine", 0, 1.31f, -0.02f, 0, 1.42f, -0.03f, 0.14f);
-            Add("Spine2", "Spine1", 0, 1.42f, -0.03f, 0, 1.58f, -0.06f, 0.16f);
-            Add("Neck", "Spine2", 0, 1.60f, -0.05f, 0, 1.69f, -0.01f, 0.065f);
-            Add("Head", "Neck", 0, 1.70f, 0, 0, 1.86f, 0.02f, 0.09f);
-            foreach (var side in new[] { "Left", "Right" })
-            {
-                float s = side == "Left" ? -1f : 1f;   // al importar, Unity invierte la X: la izquierda queda en -X
-                Add(side + "Shoulder", "Spine2", s * 0.05f, 1.55f, -0.06f, s * 0.19f, 1.53f, -0.06f, 0.09f);
-                Add(side + "Arm", side + "Shoulder", s * 0.21f, 1.50f, -0.06f, s * 0.36f, 1.275f, -0.06f, 0.075f);
-                Add(side + "ForeArm", side + "Arm", s * 0.365f, 1.27f, -0.06f, s * 0.475f, 1.08f, -0.01f, 0.07f);
-                Add(side + "Hand", side + "ForeArm", s * 0.485f, 1.06f, 0, s * 0.54f, 0.82f, 0.06f, 0.07f);
-                Add(side + "UpLeg", "Hips", s * 0.115f, 1.03f, -0.01f, s * 0.145f, 0.68f, 0, 0.095f);
-                Add(side + "Leg", side + "UpLeg", s * 0.15f, 0.66f, 0, s * 0.195f, 0.13f, -0.05f, 0.075f);
-                Add(side + "Foot", side + "Leg", s * 0.20f, 0.10f, -0.055f, s * 0.22f, 0.035f, 0.07f, 0.05f);
-                Add(side + "ToeBase", side + "Foot", s * 0.22f, 0.03f, 0.08f, s * 0.235f, 0.02f, 0.17f, 0.05f);
-            }
-            return list;
+            var axis = b - a;
+            float t = Mathf.Clamp01(Vector3.Dot(v - a, axis) / axis.sqrMagnitude);
+            return (v - (a + axis * t)).magnitude;
         }
     }
 }

@@ -396,13 +396,17 @@ namespace Underveil.CoopBoard
             PointLight("BossLight", p + new Vector3(0, T * 1.2f, -T * 0.6f), glow, 3f, T * 3f, false);
         }
 
-        /// <summary>Criatura animada, mirando a los jugadores. Va en un grupo "Boss", como el cubo del jefe.</summary>
-        public void Creature(Vector3 p, DungeonEnemy enemy)
+        /// <summary>Criatura o jefe con modelo animado, mirando a los jugadores. Va en un grupo "Boss", como el cubo del jefe.</summary>
+        public void Creature(Vector3 p, DungeonEnemy enemy, Color color)
         {
             var g = Group("Boss", p);
-            var rig = CreatureRig.Create(g, enemy.folder, enemy.height * 1.5f);
-            if (rig != null) rig.transform.localRotation = Quaternion.Euler(0, 180f, 0);
-            PointLight("BossLight", p + new Vector3(0, T * 1.4f, -T * 0.8f), enemy.color, 3f, T * 3f, false);
+            var rig = CreatureRig.Create(g, enemy.folder, enemy.animations, enemy.fightHeight);
+            if (rig != null)
+            {
+                rig.transform.localRotation = Quaternion.Euler(0, 180f, 0);
+                rig.Tint(Color.Lerp(Color.white, color, 0.35f));   // los jefes de planta comparten modelo: se distinguen por el color
+            }
+            PointLight("BossLight", p + new Vector3(0, T * 1.4f, -T * 0.8f), color, 3f, T * 3f, false);
         }
 
         // ───────────── escaleras ─────────────

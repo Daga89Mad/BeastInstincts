@@ -10,10 +10,10 @@ namespace Underveil.CoopBoard
     {
         public string id, name;
         public EnemyModel model;
-        /// <summary>Con EnemyModel.Creature: carpeta de Resources con su modelo y sus animaciones (CreatureRig).</summary>
-        public string folder;
-        /// <summary>Altura en metros sobre el tablero (una casilla mide 2). En el combate se dibuja más grande.</summary>
-        public float height;
+        /// <summary>Con EnemyModel.Creature: carpetas de Resources con su modelo y con sus animaciones (CreatureRig).</summary>
+        public string folder, animations;
+        /// <summary>Altura en metros paseando por la sala y en el combate (una casilla mide 2).</summary>
+        public float height, fightHeight;
         public Color color;
         public int maxHp;
         /// <summary>Daño por cada espada que saca el enemigo (los jefes hacen 25).</summary>
@@ -32,6 +32,12 @@ namespace Underveil.CoopBoard
         public DungeonEnemy wanderer;
         /// <summary>Cuántas puede haber en cada sala sin jefe (se sortea; las salas pequeñas tienen una menos como máximo).</summary>
         public int minWanderers, maxWanderers;
+
+        /// <summary>
+        /// Modelo de los jefes de planta y del jefe final (null = el cubo provisional). Solo cuentan el modelo, las carpetas
+        /// y la altura: nombre, color, vida y daño son los de cada jefe (DungeonWorld).
+        /// </summary>
+        public DungeonEnemy floorBoss, finalBoss;
     }
 
     /// <summary>
@@ -52,9 +58,15 @@ namespace Underveil.CoopBoard
             wanderer = new DungeonEnemy
             {
                 id = "espectro_oseo", name = "Espectro óseo", model = EnemyModel.Creature,
-                folder = "Criaturas/EspectroOseo", height = 1.9f,
+                folder = "Criaturas/EspectroOseo", animations = "Criaturas/EspectroOseo", height = 1.9f, fightHeight = 2.85f,
                 color = new Color(0.75f, 1f, 0.85f), maxHp = 200, swordDamage = 20,
             },
+            floorBoss = new DungeonEnemy
+            {
+                id = "titan_quebrantahuesos", name = "Titán quebrantahuesos", model = EnemyModel.Creature,
+                folder = "Criaturas/TitanQuebrantahuesos", animations = "Criaturas/EspectroOseo", fightHeight = 3.6f,
+            },
+            finalBoss = null,   // de momento, el cubo
         };
 
         /// <summary>Mazmorra de la partida. Los dos jugadores tienen que tener la misma.</summary>
