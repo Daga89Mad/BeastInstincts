@@ -529,6 +529,15 @@ namespace Underveil.CoopBoard
         private void OpenChest()
         {
             if (!ChestAvailable) return;
+            if (DungeonMap.HasEnemy(_chestId))
+            {
+                // Emboscada: se lucha en otra escena, como al cruzar una puerta. Si se gana, el cofre se abre.
+                board.ClearHighlight();
+                _targets.Clear();
+                SetPhase(Phase.Moving, "¡Una emboscada! El cofre escondía enemigos.");
+                StartCoroutine(EnterDoor(DungeonMap.StartAmbush(_chestId)));
+                return;
+            }
             string text = DungeonMap.OpenChest(_chestId);
             if (!string.IsNullOrEmpty(text)) ShowMessage(text);
             RefreshContextButton();

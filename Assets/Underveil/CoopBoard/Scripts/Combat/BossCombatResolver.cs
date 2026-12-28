@@ -88,8 +88,10 @@ namespace Underveil.CoopBoard.Combat
 
         /// <param name="fighters">Los que juegan la ronda (en pie), en orden de tarjeta.</param>
         /// <param name="allies">Todos los luchadores en orden de tarjeta (para levantar a un K.O.). Null = fighters.</param>
-        public static BossRoundResult Resolve(List<Fighter> fighters, int bossHp, int seed, List<Fighter> allies = null)
+        /// <param name="bossSwordDamage">Daño por espada del enemigo (0 = BossSwordDamage).</param>
+        public static BossRoundResult Resolve(List<Fighter> fighters, int bossHp, int seed, List<Fighter> allies = null, int bossSwordDamage = 0)
         {
+            if (bossSwordDamage <= 0) bossSwordDamage = BossSwordDamage;
             var rng = new Random(seed);
             var res = new BossRoundResult { bossHp = bossHp };
             var byId = fighters.ToDictionary(f => f.id);
@@ -204,7 +206,7 @@ namespace Underveil.CoopBoard.Combat
                             : pSw * perSword;
                     }
                     if (ev.bossAction == CombatAction.Attack)
-                        ev.damageToPlayer = Math.Max(0, bSw - pSh) * BossSwordDamage;
+                        ev.damageToPlayer = Math.Max(0, bSw - pSh) * bossSwordDamage;
 
                     res.bossHp = Math.Max(0, res.bossHp - ev.damageToBoss);
                     p.hp = Math.Max(0, p.hp - ev.damageToPlayer);
