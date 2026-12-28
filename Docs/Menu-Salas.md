@@ -88,11 +88,15 @@ escribe en el mismo documento de la sala; ya no hay compañero simulado.
   dice "Siguiente personaje" hasta el último, que dice "Cerrar turno".
 - La ronda termina cuando los dos jugadores han cerrado su turno. Cada uno puede estar en una sala
   distinta del mapa: al compañero solo se le ve si está en la misma sala, y si no, se avisa de dónde está.
-- El combate contra el jefe también es cooperativo: luchan los dos jugadores con sus 3 personajes
-  (6 luchadores). El primero en llegar espera a que el compañero entre por la puerta del jefe. En cada
-  ronda el jugador elige Atacar, Defender o Huir para cada personaje en pie, y los dos clientes
-  resuelven la ronda igual (misma semilla: id de la sala + jefe). Si el compañero ya está a mitad de
-  combate, no se puede entrar. Mientras uno lucha, el otro sigue jugando en la mazmorra sin esperarle.
+- Combate contra el jefe: lucha quien esté dentro, cada jugador con sus 3 personajes, y cada uno
+  ve su propia pantalla. Quien entra solo pelea solo, sin esperar. Si entran los dos a la vez, pelean
+  juntos. En un jefe normal el compañero puede entrar más tarde a ayudar: se une en la ronda siguiente
+  a la última cerrada y recibe la vida del jefe y de cada luchador del campo `_estado`. En el jefe
+  final no se puede entrar con el combate empezado. Qué jefe es el final se cambia en `BossRules`
+  (de momento, provisionalmente, el jefe de la planta 3 del mapa de la partida).
+  En cada ronda el jugador elige Atacar, Defender o Huir para cada personaje en pie. Todos resuelven
+  la ronda igual (misma semilla: id de la sala + jefe). Mientras uno lucha, el otro sigue jugando en
+  la mazmorra sin esperarle.
 - Si se da Play directamente en la escena de la mazmorra, sin sala, se juega en solitario para
   probar (`simulatePartnerWithoutRoom` en el inspector activa el compañero simulado).
 
@@ -106,7 +110,9 @@ partida: {
              lastEndedRound, lastRoll, updatedAt }
   },
   "jefe-<escena>": {
-    <uid>: { activo, escena, pos, tiradas: [acción y dados de cada personaje], lastEndedRound, ... }
+    <uid>: { activo, desdeRonda, escena, pos, tiradas: [acción y dados de cada personaje],
+             lastEndedRound, ... },
+    _estado: "{round, bossHp, fighters: [{id, hp, fled}]}"   // tras la última ronda resuelta
   }
 }
 salasDescubiertas: ["CoopDungeon3D", ...]   // salas del mapa que ha visto cualquiera de los dos

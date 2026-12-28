@@ -49,6 +49,13 @@ namespace BeastInstincts.Salas
 
         string _clave;
         string _escena;
+        bool _dentro;
+
+        /// Campo con el estado común de un combate (vida del jefe y de cada luchador).
+        const string CampoEstado = "_estado";
+
+        public bool AllowLateJoin { get; set; } = true;
+        public bool JoinRejected { get; private set; }
 
 #if BEAST_FIREBASE
         DocumentReference _doc;
@@ -98,17 +105,13 @@ namespace BeastInstincts.Salas
                         cambios[Campo(uid, "lastEndedRound")] = ronda;
                     }
                 }
-                else
+                if (EsTablero) await Tareas.ConLimite(_doc.UpdateAsync(cambios));
+                else if (!await EntrarEnCombateAsync(uid, cambios))
                 {
-                    // Combate nuevo contra el jefe: empezamos de cero y el tablero sabe dónde estamos
-                    // (mientras luchamos no hacemos esperar al compañero que sigue en la mazmorra).
-                    cambios[Campo(uid, "activo")] = true;
-                    cambios[Campo(uid, "lastEndedRound")] = 0;
-                    cambios[Campo(uid, "lastRoll")] = 0;
-                    cambios[Campo(uid, "tiradas")] = new List<object>();
-                    cambios[new FieldPath("partida", ClaveTablero, uid, "escena")] = _escena;
+                    JoinRejected = true;   // el combate ya ha empezado y no se admite a nadie más
+                    return;
                 }
-                await Tareas.ConLimite(_doc.UpdateAsync(cambios));
+                _dentro = true;
 
                 _escucha = _doc.Listen(AlCambiar);   // los avisos de Listen llegan en el hilo principal
                 Conectado?.Invoke(this);
@@ -161,6 +164,64 @@ namespace BeastInstincts.Salas
             catch (Exception e) { Debug.LogWarning("[Sala] No se pudieron guardar las salas descubiertas: " + Tareas.Mensaje(e)); }
         }
 
+        /// <summary>
+        /// Entra en el combate contra un jefe. En transacción, para que nadie cierre una ronda mientras
+        /// tanto: si ya hay alguien luchando, entramos en la ronda siguiente a la última cerrada
+        /// (desdeRonda) y el estado común (_estado) nos dice cómo va el combate.
+        /// Devuelve false si el combate ya ha empezado y AllowLateJoin es false.
+        /// </summary>
+        async Task<bool> EntrarEnCombateAsync(string uid, Dictionary<FieldPath, object> cambios)
+        {
+            return await Tareas.ConLimite(BeastFirestore.Instancia.RunTransactionAsync(async tx =>
+            {
+                var snap = await tx.GetSnapshotAsync(_doc);
+                if (!snap.Exists) throw new BeastException("La sala ya no existe.");
+                var d = snap.ToDictionary();
+                var sala = Sala.DesdeDiccionario(snap.Id, d);
+                var combate = Datos.Mapa(Datos.Mapa(d, "partida"), _clave);
+
+                bool otros = false;
+                long ultima = 0;
+                foreach (var j in sala.jugadores)
+                {
+                    if (j.uid == uid) continue;
+                    var e = Datos.Mapa(combate, j.uid);
+                    if (e == null || !Datos.Bool(e, "activo")) continue;
+                    otros = true;
+                    ultima = Math.Max(ultima, Datos.Entero(e, "lastEndedRound"));
+                }
+                if (otros && ultima > 0 && !AllowLateJoin) return false;
+
+                long desde = otros ? ultima + 1 : 1;
+                var c = new Dictionary<FieldPath, object>(cambios)
+                {
+                    [Campo(uid, "activo")] = true,
+                    [Campo(uid, "desdeRonda")] = desde,
+                    [Campo(uid, "lastEndedRound")] = desde - 1,
+                    [Campo(uid, "lastRoll")] = 0,
+                    [Campo(uid, "tiradas")] = new List<object>(),
+                    // Mientras luchamos, el compañero que sigue en la mazmorra no nos espera
+                    [new FieldPath("partida", ClaveTablero, uid, "escena")] = _escena,
+                };
+                if (!otros) c[new FieldPath("partida", _clave, CampoEstado)] = FieldValue.Delete;   // combate nuevo
+                tx.Update(_doc, c);
+                return true;
+            }));
+        }
+
+        public async Task SaveSharedAsync(string json)
+        {
+            if (_doc == null || EsTablero) return;
+            try
+            {
+                await Tareas.ConLimite(_doc.UpdateAsync(new Dictionary<FieldPath, object>
+                {
+                    { new FieldPath("partida", _clave, CampoEstado), json },
+                }));
+            }
+            catch (Exception e) { Debug.LogWarning("[Sala] No se pudo guardar el estado del combate: " + Tareas.Mensaje(e)); }
+        }
+
         FieldPath Campo(string uid, string nombre) => new FieldPath("partida", _clave, uid, nombre);
 
         bool EsTablero => _clave == ClaveTablero;
@@ -187,7 +248,13 @@ namespace BeastInstincts.Salas
             var sala = Sala.DesdeDiccionario(snap.Id, d);
             var partida = Datos.Mapa(Datos.Mapa(d, "partida"), _clave);
 
-            var estado = new CoopMatchState { matchId = sala.nombre, requiredPlayers = sala.maxJugadores };
+            // En el combate contra un jefe se lucha con quien esté dentro: nadie espera a nadie
+            var estado = new CoopMatchState
+            {
+                matchId = sala.nombre,
+                requiredPlayers = EsTablero ? sala.maxJugadores : 1,
+                sharedJson = EsTablero ? null : Datos.Texto(partida, CampoEstado, null),
+            };
             for (int i = 0; i < sala.jugadores.Count; i++)
             {
                 var j = sala.jugadores[i];
@@ -211,6 +278,7 @@ namespace BeastInstincts.Salas
                     appearanceJson = equipo.FirstOrDefault(),
                     team = equipo,
                     cells = LeerPos(p),
+                    fromRound = (int)Datos.Entero(p, "desdeRonda", 1),
                     rolls = Datos.Lista(p, "tiradas").Select(o => { try { return Convert.ToInt32(o); } catch { return 0; } }).ToList(),
                 };
             }
@@ -224,7 +292,7 @@ namespace BeastInstincts.Salas
         {
             Dispose();
             // Al salir del combate contra el jefe dejamos de contar en él
-            if (!EsTablero && _doc != null && !string.IsNullOrEmpty(_clave))
+            if (!EsTablero && _dentro && _doc != null)
                 return _doc.UpdateAsync(new Dictionary<FieldPath, object> { { Campo(LocalPlayerId, "activo"), false } })
                            .ContinueWith(t => { if (t.IsFaulted) Debug.LogWarning("[Sala] No se pudo salir del combate: " + t.Exception?.GetBaseException().Message); });
             return Task.CompletedTask;
@@ -251,10 +319,11 @@ namespace BeastInstincts.Salas
         public Task EndTurnAsync(int round, Vector2Int position, int roll) => Task.CompletedTask;
         public Task EndTeamTurnAsync(int round, IList<Vector2Int> cells, IList<int> rolls) => Task.CompletedTask;
         public Task AgregarDescubiertasAsync(IEnumerable<string> escenas) => Task.CompletedTask;
+        public Task SaveSharedAsync(string json) => Task.CompletedTask;
         public Task LeaveAsync() => Task.CompletedTask;
         public void Dispose() { }
 
-        void Silenciar() { _ = _clave; _ = _escena; OnStateChanged?.Invoke(null); OnDiscoveredChanged?.Invoke(null); Conectado?.Invoke(this); }
+        void Silenciar() { _ = _clave; _ = _escena; _ = _dentro; OnStateChanged?.Invoke(null); OnDiscoveredChanged?.Invoke(null); Conectado?.Invoke(this); }
 #endif
 
         void OnDestroy()

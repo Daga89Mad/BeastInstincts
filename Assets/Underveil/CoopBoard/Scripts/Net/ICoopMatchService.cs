@@ -40,5 +40,17 @@ namespace Underveil.CoopBoard
 
         /// <summary>Cierra el turno guardando la casilla final y la tirada de cada personaje.</summary>
         Task EndTeamTurnAsync(int round, IList<Vector2Int> cells, IList<int> rolls);
+
+        /// <summary>
+        /// Si es false, no se puede entrar en una partida que ya ha empezado (p. ej. el jefe final).
+        /// Se fija antes de JoinTeamAsync.
+        /// </summary>
+        bool AllowLateJoin { get; set; }
+
+        /// <summary>Tras JoinTeamAsync: no se ha entrado porque la partida ya había empezado.</summary>
+        bool JoinRejected { get; }
+
+        /// <summary>Guarda un estado común de la partida (CoopMatchState.sharedJson), igual para todos.</summary>
+        Task SaveSharedAsync(string json);
     }
 }

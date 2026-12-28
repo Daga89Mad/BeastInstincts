@@ -26,6 +26,14 @@ namespace Underveil.CoopBoard
         public Func<bool> partnerCanPlay;
 
         public string LocalPlayerId => "local";
+        public bool AllowLateJoin { get; set; } = true;
+        public bool JoinRejected => false;
+
+        public Task SaveSharedAsync(string json)
+        {
+            if (_state != null) _state.sharedJson = json;   // no hace falta avisar: es lo que ya tiene quien lo guarda
+            return Task.CompletedTask;
+        }
         public event Action<CoopMatchState> OnStateChanged;
         public event Action<string> OnError;
 
@@ -67,8 +75,11 @@ namespace Underveil.CoopBoard
         private IEnumerator PartnerJoin(Vector2Int startB)
         {
             if (partnerJoinsLate) yield return new WaitForSeconds(1.5f);
+            // Si llega con la partida empezada, se une en la ronda siguiente a la última que cerramos
+            int done = _state.players[LocalPlayerId].lastEndedRound;
             _state.players[PartnerId] = new CoopPlayerState
-            { id = PartnerId, name = "Compañero", slot = 1, x = startB.x, y = startB.y, appearanceJson = partnerAppearanceJson };
+            { id = PartnerId, name = "Compañero", slot = 1, x = startB.x, y = startB.y, appearanceJson = partnerAppearanceJson,
+              lastEndedRound = done, fromRound = done + 1 };
             Publish();
             StartCoroutine(PartnerTurn());
         }

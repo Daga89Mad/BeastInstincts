@@ -37,6 +37,8 @@ namespace Underveil.CoopBoard
         public List<Vector2Int> cells = new List<Vector2Int>();
         /// <summary>Tirada de cada personaje en su último turno.</summary>
         public List<int> rolls = new List<int>();
+        /// <summary>Primera ronda en la que juega (al unirse a una partida ya empezada es mayor que 1).</summary>
+        public int fromRound = 1;
 
         public Vector2Int Cell => new Vector2Int(x, y);
 
@@ -50,6 +52,8 @@ namespace Underveil.CoopBoard
         public string matchId;
         public int requiredPlayers = 2;
         public Dictionary<string, CoopPlayerState> players = new Dictionary<string, CoopPlayerState>();
+        /// <summary>Estado común guardado con SaveSharedAsync (p. ej. vida del jefe y de cada luchador).</summary>
+        public string sharedJson;
 
         public bool IsFull => players.Count >= requiredPlayers;
 
@@ -63,7 +67,7 @@ namespace Underveil.CoopBoard
 
         public CoopMatchState Clone()
         {
-            var c = new CoopMatchState { matchId = matchId, requiredPlayers = requiredPlayers };
+            var c = new CoopMatchState { matchId = matchId, requiredPlayers = requiredPlayers, sharedJson = sharedJson };
             foreach (var kv in players)
                 c.players[kv.Key] = new CoopPlayerState
                 {
@@ -72,7 +76,8 @@ namespace Underveil.CoopBoard
                     appearanceJson = kv.Value.appearanceJson,
                     team = new List<string>(kv.Value.team ?? new List<string>()), scene = kv.Value.scene,
                     cells = new List<Vector2Int>(kv.Value.cells ?? new List<Vector2Int>()),
-                    rolls = new List<int>(kv.Value.rolls ?? new List<int>())
+                    rolls = new List<int>(kv.Value.rolls ?? new List<int>()),
+                    fromRound = kv.Value.fromRound
                 };
             return c;
         }
