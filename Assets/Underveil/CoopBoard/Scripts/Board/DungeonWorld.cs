@@ -42,7 +42,7 @@ namespace Underveil.CoopBoard
         public const string Floor4Hall = "Floor4Hall3D";
         public const string Floor4Vault = "Floor4Vault3D";
         public const string FinalBoss = "FinalBoss3D";
-        /// <summary>Combate contra los enemigos de un cofre. No es una sala del mapa: el cofre lo guarda DungeonMap.</summary>
+        /// <summary>Combate contra los enemigos de un cofre o una criatura. No es una sala del mapa: DungeonMap sabe contra quién es.</summary>
         public const string Ambush = "Ambush3D";
 
         /// <summary>Escena de la que venimos (null al arrancar el juego).</summary>
@@ -123,12 +123,12 @@ namespace Underveil.CoopBoard
             info.returnScene = Main;
             if (scene == Ambush)
             {
-                var enemy = DungeonCatalog.Current.chestEnemy;
+                var enemy = Application.isPlaying ? DungeonMap.FightEnemy : DungeonCatalog.Current.chestEnemy;
                 info.name = enemy.name;
                 info.color = enemy.color;
                 info.maxHp = enemy.maxHp;
                 info.swordDamage = enemy.swordDamage;
-                if (Application.isPlaying) info.returnScene = DungeonMap.AmbushChest.scene;
+                if (Application.isPlaying) info.returnScene = DungeonMap.FightRoom;
                 return true;
             }
             if (Application.isPlaying)   // el constructor de escenas también lo usa, y ahí no hay partida
@@ -136,8 +136,8 @@ namespace Underveil.CoopBoard
             return true;
         }
 
-        /// <summary>Id del combate de una escena: la propia escena en los jefes y el cofre en una emboscada.</summary>
-        public static string FightId(string scene) => scene == Ambush ? DungeonMap.AmbushChest.id : scene;
+        /// <summary>Id del combate de una escena: la propia escena en los jefes; en una emboscada, el cofre o la criatura.</summary>
+        public static string FightId(string scene) => scene == Ambush ? DungeonMap.AmbushId : scene;
 
         public static bool IsBoss(string scene) => scene != null && Bosses.ContainsKey(scene);
 
@@ -160,11 +160,11 @@ namespace Underveil.CoopBoard
 
         /// <summary>
         /// Puerta de esta sala que lleva a 'otherScene' (para aparecer delante al volver).
-        /// Al volver de una emboscada es la casilla del cofre.
+        /// Al volver de una emboscada es la casilla del cofre o de la criatura.
         /// </summary>
         public static bool DoorTo(string scene, DungeonLayout layout, string otherScene, out Vector2Int door)
         {
-            if (otherScene == Ambush) return DungeonMap.ChestCell(DungeonMap.AmbushChest, scene, layout, out door);
+            if (otherScene == Ambush) return DungeonMap.FightCell(scene, layout, out door);
             foreach (var d in layout.FindAll('D'))
                 if (Target(scene, layout, d) == otherScene) { door = d; return true; }
             door = default;

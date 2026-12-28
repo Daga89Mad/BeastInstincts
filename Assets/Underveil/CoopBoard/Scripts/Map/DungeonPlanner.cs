@@ -24,12 +24,21 @@ namespace Underveil.CoopBoard
         public DungeonEnemy enemy;
     }
 
+    /// <summary>Una criatura que pasea por una sala. Por qué casillas va lo calcula CreatureWalk.</summary>
+    public class PlacedCreature
+    {
+        public string id, scene;
+        public int index;
+        public DungeonEnemy enemy;
+    }
+
     /// <summary>Mapa completo de una partida: 3 plantas y la del jefe final, unidas por el ascensor.</summary>
     public class DungeonPlan
     {
         public uint seed;
         public readonly List<PlacedRoom> rooms = new List<PlacedRoom>();
         public readonly List<PlacedChest> chests = new List<PlacedChest>();
+        public readonly List<PlacedCreature> creatures = new List<PlacedCreature>();
         /// <summary>Escena del ascensor de cada planta, de abajo arriba.</summary>
         public (int floor, string scene)[] elevatorFloors;
 
@@ -49,6 +58,7 @@ namespace Underveil.CoopBoard
     ///  · Cofres: uno o dos en cada sala sin jefe, así que siempre hay al menos dos por planta. Las llaves están
     ///    en salas distintas de las plantas 1 a 3; el resto de cofres sortea su contenido (ChestLoot).
     ///    Algunos esconden un enemigo, que depende de la mazmorra (DungeonCatalog).
+    ///  · Criaturas: unas cuantas paseando por cada sala sin jefe, según la mazmorra.
     ///  · Las puertas de cada sala se abren solo en los lados en los que hay otra sala.
     /// </summary>
     public static class DungeonPlanner
@@ -70,7 +80,7 @@ namespace Underveil.CoopBoard
         /// Generador propio (xorshift): System.Random no garantiza la misma secuencia en todas las
         /// plataformas y los dos móviles tienen que obtener exactamente el mismo mapa.
         /// </summary>
-        private struct Rng
+        internal struct Rng
         {
             private uint _s;
             public Rng(uint seed)
@@ -123,7 +133,28 @@ namespace Underveil.CoopBoard
             Attach(final, new PlacedRoom { scene = DungeonWorld.FinalBoss, floor = FinalFloor, boss = true }, ref rng, awayFromElevator: true);
             plan.rooms.AddRange(final);
             PlaceChests(plan);
+            PlaceCreatures(plan);
             return plan;
+        }
+
+        /// <summary>Casillas de suelo a partir de las que una sala cuenta como grande.</summary>
+        private const int BigRoom = 70;
+
+        private static void PlaceCreatures(DungeonPlan plan)
+        {
+            var dungeon = DungeonCatalog.Current;
+            if (dungeon.wanderer == null) return;
+            var rng = new Rng(plan.seed ^ Hash("criaturas"));
+            foreach (var room in plan.rooms)
+            {
+                if (room.boss) continue;
+                int floor = 0;
+                foreach (char c in DungeonWorld.BaseMapFor(room.scene)) if (c == '.') floor++;
+                int max = floor >= BigRoom ? dungeon.maxWanderers : Mathf.Max(dungeon.minWanderers, dungeon.maxWanderers - 1);
+                int count = dungeon.minWanderers + rng.Range(max - dungeon.minWanderers + 1);
+                for (int i = 0; i < count; i++)
+                    plan.creatures.Add(new PlacedCreature { id = $"{room.scene}_criatura_{i}", scene = room.scene, index = i, enemy = dungeon.wanderer });
+            }
         }
 
         private static void PlaceChests(DungeonPlan plan)

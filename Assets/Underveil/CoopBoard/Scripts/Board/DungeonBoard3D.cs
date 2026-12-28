@@ -23,6 +23,9 @@ namespace Underveil.CoopBoard
         [Tooltip("Modelo del enemigo ('K'). En las emboscadas lo pone DungeonMap según la mazmorra.")]
         public EnemyModel enemyModel = EnemyModel.Cube;
 
+        /// <summary>Enemigo de la emboscada (lo pone DungeonMap; null en las demás salas).</summary>
+        [System.NonSerialized] public DungeonEnemy enemy;
+
         private const string BuiltName = "_Built";
         private readonly Dictionary<Vector2Int, GameObject> _hl = new Dictionary<Vector2Int, GameObject>();
         private readonly HashSet<Vector2Int> _active = new HashSet<Vector2Int>();
@@ -72,6 +75,13 @@ namespace Underveil.CoopBoard
 
         /// <summary>Raíz del jefe generado (null si el mapa no tiene 'K').</summary>
         public Transform BossRoot => transform.Find(BuiltName + "/Props/Boss");
+
+        /// <summary>Animación de ataque del enemigo de la sala, si su modelo la tiene.</summary>
+        public void PlayEnemyAttack()
+        {
+            var rig = BossRoot != null ? BossRoot.GetComponentInChildren<CreatureRig>() : null;
+            if (rig != null) rig.Attack();
+        }
 
         private static string ChestName(Vector2Int c) => $"Chest_{c.x}_{c.y}";
 
@@ -243,7 +253,9 @@ namespace Underveil.CoopBoard
                                 case 'H': props.HealShrine(p); break;
                                 case 'S': props.AlchemyTable(p); break;
                                 case 'K':
-                                    if (enemyModel == EnemyModel.Drones) props.Drones(p, bossColor); else props.Boss(p, bossColor);
+                                    if (enemyModel == EnemyModel.Drones) props.Drones(p, bossColor);
+                                    else if (enemyModel == EnemyModel.Creature && enemy != null) props.Creature(p, enemy);
+                                    else props.Boss(p, bossColor);
                                     break;
                                 case 'E': props.Elevator(p, c, layout, H); break;
                                 case 'A': props.StartMarker(p, theme.neonCyan); break;

@@ -30,6 +30,13 @@ las llaves que hacen falta para subir a la planta 4. Los objetos que salen en lo
 mazmorra y su probabilidad están en `Scripts/Map/DungeonCatalog.cs`. La ropa, las armas y las reliquias se guardan en `Jugadores/{uid}/Inventario`
 (regla de Firestore en `Docs/Menu-Salas.md`).
 
+Por las salas sin jefe pasean criaturas (en las ruinas, de 1 a 3 Espectros óseos). Se eligen en `DungeonCatalog`
+(`wanderer`, `minWanderers`, `maxWanderers`, vida, daño, altura). `CreatureWalk` calcula en qué casilla está cada una en
+cada ronda a partir de la semilla, así que no hay que sincronizarlas: solo las vencidas. Al empezar cada ronda se llama a
+`DungeonCreatures.Resolve`, que las mueve una casilla y avisa si alguna ha encontrado al jugador (misma casilla o contigua,
+no en diagonal); el combate es en Ambush3D. Su modelo no traía esqueleto: `CreatureRig` se lo pone al cargarlo. Los archivos
+están en `Assets/Underveil/CoopBoard/Resources/Criaturas/`.
+
 ## Firebase
 El modo online usa Firebase Auth + Firestore tras el símbolo `FIREBASE_COOP`
 (ver `Assets/Underveil/CoopBoard/LEEME.md`). El SDK de Firebase y los ficheros

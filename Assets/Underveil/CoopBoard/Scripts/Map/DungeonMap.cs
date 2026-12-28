@@ -16,10 +16,11 @@ namespace Underveil.CoopBoard
     ///    partida, marca la sala como descubierta y crea el botón del mapa.
     ///  · Al volver al menú se olvida la partida.
     ///
-    /// También lleva los cofres abiertos y las llaves, comunes a los dos jugadores.
+    /// También lleva los cofres abiertos, las llaves y las criaturas vencidas, comunes a los dos jugadores.
     ///
     /// Red: quien lleve la partida escucha OnRoomDiscovered, envía Discovered y llama a MergeDiscovered con
     /// lo que haya descubierto el compañero. Con los cofres, igual: OnChestOpened, OpenedChests, MergeOpenedChests.
+    /// Y con las criaturas: OnCreatureDefeated, DefeatedCreatures, MergeDefeatedCreatures.
     /// </summary>
     public static class DungeonMap
     {
@@ -140,12 +141,26 @@ namespace Underveil.CoopBoard
         /// <summary>Empieza el combate contra el enemigo del cofre. Devuelve la escena que hay que cargar.</summary>
         public static string StartAmbush(string chestId)
         {
+            _fightCreature = null;
             _ambush = Plan.chests.Find(c => c.id == chestId);
             return DungeonWorld.Ambush;
         }
 
-        /// <summary>Enemigo vencido: abre el cofre y devuelve el texto. Lo llama solo quien se queda el contenido.</summary>
-        public static string WinAmbush() => OpenChest(AmbushChest.id);
+        /// <summary>
+        /// Enemigo vencido. Devuelve el texto. En un cofre lo abre, así que lo llama solo quien se queda el contenido;
+        /// con una criatura (IsCreatureFight) lo pueden llamar los dos.
+        /// </summary>
+        public static string WinAmbush()
+        {
+            var plan = Plan;   // puede empezar una partida nueva y borrar _fightCreature
+            if (_fightCreature == null) return OpenChest(AmbushChest.id);
+            if (_defeated.Add(_fightCreature.id))
+            {
+                OnCreatureDefeated?.Invoke(_fightCreature.id);
+                OnChanged?.Invoke();
+            }
+            return $"{_fightCreature.enemy.name}: vencido. Ya no volverá a esta sala.";
+        }
 
         /// <summary>Cofre de la emboscada actual (al dar Play directamente en la escena, el primero de la partida).</summary>
         public static PlacedChest AmbushChest
@@ -167,7 +182,53 @@ namespace Underveil.CoopBoard
         }
 
         /// <summary>Sala del mapa en la que está quien juega una escena.</summary>
-        public static string RoomOf(string scene) => scene == DungeonWorld.Ambush ? AmbushChest.scene : scene;
+        public static string RoomOf(string scene) => scene == DungeonWorld.Ambush ? FightRoom : scene;
+
+        // ───────────── Criaturas que pasean ─────────────
+
+        private static readonly HashSet<string> _defeated = new HashSet<string>();
+        private static PlacedCreature _fightCreature;
+        private static Vector2Int _fightCell;
+
+        /// <summary>Este jugador ha vencido a una criatura (su id).</summary>
+        public static event Action<string> OnCreatureDefeated;
+        /// <summary>Criaturas vencidas por cualquiera de los dos jugadores.</summary>
+        public static IReadOnlyCollection<string> DefeatedCreatures => _defeated;
+        public static bool IsDefeated(string creatureId) => _defeated.Contains(creatureId);
+
+        /// <summary>Añade las criaturas vencidas por el compañero. No lanza OnCreatureDefeated.</summary>
+        public static void MergeDefeatedCreatures(IEnumerable<string> creatureIds)
+        {
+            if (creatureIds == null) return;
+            var plan = Plan;
+            bool changed = false;
+            foreach (var id in creatureIds)
+                if (plan.creatures.Exists(c => c.id == id) && _defeated.Add(id)) changed = true;
+            if (changed) OnChanged?.Invoke();
+        }
+
+        /// <summary>El próximo combate de la escena Ambush es contra esta criatura, encontrada en 'cell'.</summary>
+        public static void StartCreatureFight(PlacedCreature creature, Vector2Int cell)
+        {
+            _fightCreature = creature;
+            _fightCell = cell;
+        }
+
+        /// <summary>¿El combate de la escena Ambush es contra una criatura (y no contra el enemigo de un cofre)?</summary>
+        public static bool IsCreatureFight => Plan != null && _fightCreature != null;
+
+        /// <summary>Enemigo, sala e id del combate de la escena Ambush.</summary>
+        public static DungeonEnemy FightEnemy => IsCreatureFight ? _fightCreature.enemy : DungeonCatalog.Current.chestEnemy;
+        public static string FightRoom => IsCreatureFight ? _fightCreature.scene : AmbushChest.scene;
+        public static string AmbushId => IsCreatureFight ? _fightCreature.id : AmbushChest.id;
+
+        /// <summary>Casilla del cofre o de la criatura del último combate, si está en esa sala.</summary>
+        public static bool FightCell(string scene, DungeonLayout layout, out Vector2Int cell)
+        {
+            if (!IsCreatureFight) return ChestCell(AmbushChest, scene, layout, out cell);
+            cell = _fightCell;
+            return _fightCreature.scene == scene;
+        }
 
         /// <summary>Añade los cofres abiertos por el compañero. No lanza OnChestOpened.</summary>
         public static void MergeOpenedChests(IEnumerable<string> chestIds)
@@ -218,6 +279,8 @@ namespace Underveil.CoopBoard
             _discovered.Clear();
             _opened.Clear();
             _ambush = null;
+            _defeated.Clear();
+            _fightCreature = null;
             LootBag.Clear();
             _board = null;
             PartnerRoom = null;
@@ -233,6 +296,7 @@ namespace Underveil.CoopBoard
         {
             OnRoomDiscovered = null;
             OnChestOpened = null;
+            OnCreatureDefeated = null;
             LootBag.ResetStatics();
             OnChanged = null;
             EndMatch();
@@ -263,7 +327,9 @@ namespace Underveil.CoopBoard
             var view = new GameObject("DungeonMapView");
             SceneManager.MoveGameObjectToScene(view, scene);
             view.AddComponent<DungeonMapView>();
-            if (!DungeonWorld.IsBoss(scene.name)) view.AddComponent<LootBagView>();
+            if (DungeonWorld.IsBoss(scene.name)) return;
+            view.AddComponent<LootBagView>();
+            if (_board != null && _board.layout != null) view.AddComponent<DungeonCreatures>().board = _board;
         }
 
         private static void PrepareBoard(string scene)
@@ -278,7 +344,9 @@ namespace Underveil.CoopBoard
             string map = room != null ? DungeonPlanner.MapWithDoors(_plan, room, saved) : saved;   // la emboscada no es una sala del mapa
             // La sala del jefe final es una copia de otra: su cubo se vuelve a generar con su color
             bool recolor = DungeonWorld.TryBoss(scene, out var boss) && board.bossColor != boss.color;
-            var model = scene == DungeonWorld.Ambush ? DungeonCatalog.Current.chestEnemy.model : EnemyModel.Cube;
+            var enemy = scene == DungeonWorld.Ambush ? FightEnemy : null;
+            var model = enemy != null ? enemy.model : EnemyModel.Cube;
+            board.enemy = enemy;
             if (map == current && !recolor && board.enemyModel == model) return;
             board.enemyModel = model;
             if (recolor) board.bossColor = boss.color;
