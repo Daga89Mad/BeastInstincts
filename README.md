@@ -15,6 +15,30 @@ texturas, animaciones y ScriptableObjects).
 Las salas extra del tablero 3D (BossRoom3D, RectRoom3D, StairsRoom3D...) se generan desde
 **Underveil ▸ Coop Board ▸ Regenerar todas las salas** y hay que añadirlas a Build Settings.
 
+## Mapa de cada partida
+Al entrar en una partida se genera un mapa nuevo con 4 plantas unidas por el ascensor
+(`Assets/Underveil/CoopBoard/Scripts/Map`). En las plantas 1 a 3 hay una sala con ascensor
+(LowerRoom3D, StairsRoom3D o Floor1Room3D), una sala normal y un jefe, repartidos al azar.
+La planta 4 tiene tres salas propias
+(Floor4Room3D, Floor4Hall3D y Floor4Vault3D) y el jefe final (FinalBoss3D).
+Las 13 salas y Ambush3D (el combate de los cofres) tienen que estar en Build Settings. La semilla sale del id de la sala online, así que
+los dos jugadores tienen el mismo mapa. El botón **MAPA** enseña lo descubierto hasta el momento.
+
+En cada sala sin jefe hay uno o dos cofres. Cinco de ellos, en salas distintas de las plantas 1 a 3, guardan
+las llaves que hacen falta para subir a la planta 4. Los objetos que salen en los demás se definen en
+`Scripts/Map/ChestLoot.cs`. Algunos cofres esconden enemigos: el enemigo de cada
+mazmorra y su probabilidad están en `Scripts/Map/DungeonCatalog.cs`. La ropa, las armas y las reliquias se guardan en `Jugadores/{uid}/Inventario`
+(regla de Firestore en `Docs/Menu-Salas.md`).
+
+Por las salas sin jefe pasean criaturas (en las ruinas, de 1 a 3 Espectros óseos). Se eligen en `DungeonCatalog`
+(`wanderer`, `minWanderers`, `maxWanderers`, vida, daño, altura). `CreatureWalk` calcula en qué casilla está cada una en
+cada ronda a partir de la semilla, así que no hay que sincronizarlas: solo las vencidas. Al empezar cada ronda se llama a
+`DungeonCreatures.Resolve`, que las mueve una casilla y avisa si alguna ha encontrado al jugador (misma casilla o contigua,
+no en diagonal); el combate es en Ambush3D. Su modelo no traía esqueleto: `CreatureRig` se lo pone al cargarlo. Los archivos
+están en `Assets/Underveil/CoopBoard/Resources/Criaturas/`. Los jefes de las plantas 1 a 3 usan
+el modelo del Titán (`floorBoss` en `DungeonCatalog`), teñido con el color de cada jefe y con las mismas animaciones; el jefe
+final sigue siendo un cubo hasta que se rellene `finalBoss`. Las articulaciones de cada modelo están en `CreatureBody`.
+
 ## Firebase
 El modo online usa Firebase Auth + Firestore tras el símbolo `FIREBASE_COOP`
 (ver `Assets/Underveil/CoopBoard/LEEME.md`). El SDK de Firebase y los ficheros

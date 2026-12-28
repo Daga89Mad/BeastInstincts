@@ -88,6 +88,11 @@ En Firebase Console > Firestore > base de datos `beastinstincts` > Reglas, añad
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // Ropa, armas y reliquias encontradas en los cofres: solo su dueño.
+    match /Jugadores/{uid}/Inventario/{objetoId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
     // Salas: cualquiera con sesión las ve. Las crea quien figura como anfitrión,
     // las modifica quien está dentro o quien entra en una sala en espera,
     // y las borra quien está dentro.
