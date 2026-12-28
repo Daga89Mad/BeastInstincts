@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -25,5 +26,19 @@ namespace Underveil.CoopBoard
 
         /// <summary>Sale de la partida y deja de escuchar.</summary>
         Task LeaveAsync();
+    }
+
+    /// <summary>
+    /// Partida en la que cada jugador lleva un equipo de varios personajes (3 en Beast Instincts):
+    /// se guardan la casilla y la tirada de cada uno.
+    /// </summary>
+    public interface ICoopTeamMatchService : ICoopMatchService
+    {
+        /// <summary>Entra con el equipo. teamA/teamB son las casillas de salida de cada hueco.</summary>
+        Task JoinTeamAsync(string matchId, string playerName, IList<string> teamJson,
+                           IList<Vector2Int> teamA, IList<Vector2Int> teamB);
+
+        /// <summary>Cierra el turno guardando la casilla final y la tirada de cada personaje.</summary>
+        Task EndTeamTurnAsync(int round, IList<Vector2Int> cells, IList<int> rolls);
     }
 }

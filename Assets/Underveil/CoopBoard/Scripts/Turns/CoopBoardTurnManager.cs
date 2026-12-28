@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
+using BeastInstincts.Salas;
 using TMPro;
 using Underveil.CharacterCreation;
 using UnityEngine;
@@ -10,10 +12,13 @@ using UnityEngine.UI;
 namespace Underveil.CoopBoard
 {
     /// <summary>
-    /// Turno cooperativo tipo juego de mesa en la mazmorra 3D:
-    ///   1. Tirar el dado  →  2. Casillas alcanzables en verde  →  3. Tocar una casilla (el personaje camina)
-    ///   4. Cerrar turno   →  5. Esperar a que el compañero cierre  →  nueva ronda.
-    /// Los dos juegan la misma ronda a la vez (turnos asíncronos por Firebase, sin Photon).
+    /// Turno cooperativo tipo juego de mesa en la mazmorra 3D. Cada jugador lleva su equipo
+    /// (3 personajes elegidos en el lobby) y, en cada turno, cada personaje:
+    ///   1. Tira el dado  →  2. Casillas alcanzables en verde  →  3. Toca una casilla (camina)
+    ///   4. "Siguiente personaje" (o "Cerrar turno" con el último)
+    /// Después se espera a que el compañero cierre su turno  →  nueva ronda.
+    /// Los dos juegan la misma ronda a la vez sobre la sala de Firestore (SalaCoopMatchService).
+    /// Sin sala (al dar Play en la escena) se juega en solitario para probar.
     /// </summary>
     public class CoopBoardTurnManager : MonoBehaviour
     {
@@ -39,8 +44,11 @@ namespace Underveil.CoopBoard
         public bool allowStay = true;
 
         [Header("Partida")]
+        [Tooltip("Solo sin sala (Play directo en la escena): usar FirebaseCoopMatchService con FIREBASE_COOP.")]
         public bool useFirebase = false;
         public string matchId = "demo-coop";
+        [Tooltip("Solo sin sala: simula un compañero para probar en el editor.")]
+        public bool simulatePartnerWithoutRoom = false;
 
         [Header("Puertas")]
         [Tooltip("Escena que se carga al entrar por una puerta 'D' (vacío = no hace nada).")]
@@ -61,7 +69,16 @@ namespace Underveil.CoopBoard
         private List<Vector2Int> _targets = new List<Vector2Int>();
         private Vector2Int _turnStart;
         private bool _localPlaced, _partnerPlaced;
-        private string _partnerAppearance;
+
+        // Equipos: personajes propios (localCharacter es el que tiene el turno) y del compañero
+        private readonly List<BoardCharacter> _mine = new List<BoardCharacter>();
+        private readonly List<BoardCharacter> _partners = new List<BoardCharacter>();
+        private readonly List<int> _teamRolls = new List<int>();
+        private List<Vector2Int> _teamA, _teamB;
+        private List<string> _partnerTeam;
+        private int _active;
+        private string _partnerNote = "";
+        private TMP_Text _endTitle;
 
         private async void Start()
         {
@@ -72,9 +89,11 @@ namespace Underveil.CoopBoard
             BuildActionPanel();
             endTurnButton.onClick.AddListener(EndTurn);
 
-            // Personaje propio: el último creado en la pantalla de creación de personaje
-            CharacterCreationController.TryLoad(out var myLook);
-            localCharacter.SetAppearance(myLook, "Tú");
+            // Equipo propio: los 3 personajes elegidos en el lobby (o, sin sala, el último creado)
+            var team = LoadMyTeam();
+            BuildTeam(_mine, localCharacter, team.Count);
+            for (int t = 0; t < team.Count; t++) _mine[t].SetAppearance(team[t], t == 0 ? "Tú" : $"Tú {t + 1}");
+            localCharacter = _mine[0];
             partnerCharacter.gameObject.SetActive(false);
 
             _service = CreateService();
@@ -93,20 +112,95 @@ namespace Underveil.CoopBoard
             }
             else if (DungeonWorld.LastScene != null && DungeonWorld.DoorTo(SceneName, board.layout, DungeonWorld.LastScene, out var back)
                 && DungeonWorld.SpawnNear(board.layout, back, out var na, out var nb)) { a = na; b = nb; }
+            _teamA = SpawnTeam(a, team.Count, null);
+            _teamB = SpawnTeam(b, team.Count, _teamA);
             SetPhase(Phase.Connecting, "Conectando…");
-            try { await _service.JoinAsync(matchId, localCharacter.DisplayName, myLook?.ToJson(), a, b); }
+            try
+            {
+                if (_service is ICoopTeamMatchService ts)
+                    await ts.JoinTeamAsync(MatchKey, localCharacter.DisplayName, team.Select(t => t?.ToJson()).ToList(), _teamA, _teamB);
+                else
+                    await _service.JoinAsync(MatchKey, localCharacter.DisplayName, team[0]?.ToJson(), a, b);
+            }
             catch (Exception) { /* el servicio ya ha avisado por OnError */ }
+        }
+
+        /// <summary>Tablero común a todas las salas del mapa cuando se juega con sala.</summary>
+        private string MatchKey => SalaCoopMatchService.HaySala ? SalaCoopMatchService.ClaveTablero : matchId;
+
+        private static List<CharacterAppearance> LoadMyTeam()
+        {
+            var team = new List<CharacterAppearance>();
+            if (SalaCoopMatchService.HaySala && SesionPartida.Equipo != null)
+                foreach (var json in SesionPartida.Equipo)
+                {
+                    var a = CharacterAppearance.FromJson(json);
+                    if (a != null) team.Add(a);
+                }
+            if (team.Count == 0)
+            {
+                CharacterCreationController.TryLoad(out var myLook);
+                team.Add(myLook);
+            }
+            return team;
+        }
+
+        /// <summary>La ficha de la escena más copias hasta tener 'count' personajes.</summary>
+        private static void BuildTeam(List<BoardCharacter> list, BoardCharacter template, int count)
+        {
+            if (list.Count == 0) list.Add(template);
+            while (list.Count < count)
+            {
+                var go = new GameObject($"{template.name}_{list.Count + 1}");
+                go.SetActive(false);   // Awake después de copiar los ajustes
+                go.transform.SetParent(template.transform.parent, false);
+                var c = go.AddComponent<BoardCharacter>();
+                c.board = template.board;
+                c.database = template.database;
+                c.controller = template.controller;
+                c.avatars = template.avatars;
+                c.scale = template.scale;
+                c.ringColor = template.ringColor;
+                c.cellOffset = template.cellOffset;
+                c.secondsPerStep = template.secondsPerStep;
+                c.turnSpeed = template.turnSpeed;
+                go.SetActive(true);
+                list.Add(c);
+            }
+        }
+
+        /// <summary>Casillas de salida del equipo: la indicada y las libres más cercanas del mismo nivel.</summary>
+        private List<Vector2Int> SpawnTeam(Vector2Int start, int count, List<Vector2Int> taken)
+        {
+            var cells = new List<Vector2Int> { start };
+            if (count > 1)
+            {
+                var prev = board.layout.Reachable(start, 4, false);
+                foreach (var c in prev.Keys.OrderBy(k => Mathf.Abs(k.x - start.x) + Mathf.Abs(k.y - start.y)))
+                {
+                    if (cells.Count >= count) break;
+                    if (cells.Contains(c) || (taken != null && taken.Contains(c))) continue;
+                    if (board.layout.Get(c) == 'D' || board.layout.LevelOf(c) != board.layout.LevelOf(start)) continue;
+                    cells.Add(c);
+                }
+            }
+            while (cells.Count < count) cells.Add(start);
+            return cells;
         }
 
         private ICoopMatchService CreateService()
         {
+            // Partida de verdad: la sala del lobby, con el otro jugador
+            if (SalaCoopMatchService.HaySala) return gameObject.AddComponent<SalaCoopMatchService>();
 #if FIREBASE_COOP
             if (useFirebase) return gameObject.AddComponent<FirebaseCoopMatchService>();
 #else
             if (useFirebase) Debug.LogWarning("[CoopBoard] useFirebase activo pero falta el símbolo FIREBASE_COOP. Uso modo local.");
 #endif
+            // Sin sala (Play directo en la escena): en solitario, o con compañero simulado si se pide
             var local = gameObject.AddComponent<LocalCoopMatchService>();
             local.layout = board.layout;
+            local.simulatePartner = simulatePartnerWithoutRoom;
             local.partnerAppearanceJson = BoardCharacter.RandomAppearance(database, "Compañero")?.ToJson();
             return local;
         }
@@ -127,45 +221,83 @@ namespace Underveil.CoopBoard
             var partner = s.Partner(me);
             if (!_localPlaced)
             {
-                localCharacter.Place(mine.Cell, board.layout.FindFirst('R', mine.Cell));
+                var start = mine.slot == 0 ? _teamA : _teamB;
+                for (int i = 0; i < _mine.Count; i++)
+                {
+                    var cell = mine.cells != null && mine.cells.Count == _mine.Count ? mine.cells[i] : start[i];
+                    _mine[i].Place(cell, board.layout.FindFirst('R', cell));
+                }
                 cameraRig.FocusOn(localCharacter.transform.position, 0.6f);
                 _localPlaced = true;
             }
 
-            if (partner != null)
-            {
-                if (_partnerAppearance != partner.appearanceJson || !partnerCharacter.gameObject.activeSelf)
-                {
-                    partnerCharacter.gameObject.SetActive(true);
-                    _partnerAppearance = partner.appearanceJson;
-                    partnerCharacter.SetAppearance(CharacterAppearance.FromJson(partner.appearanceJson), partner.name);
-                }
-                if (!_partnerPlaced) { partnerCharacter.Place(partner.Cell, board.layout.FindFirst('R', partner.Cell)); _partnerPlaced = true; }
-                else if (partnerCharacter.Cell != partner.Cell) partnerCharacter.MoveTo(partner.Cell);
-            }
-
+            ShowPartner(partner);
             if (roundText) roundText.text = $"Ronda {s.CurrentRound}";
 
             if (!s.IsFull) { SetPhase(Phase.WaitingPartnerJoin, $"Esperando a un compañero…\nPartida: {s.matchId}"); return; }
 
             if (s.HasEndedCurrentRound(me))
             {
-                SetPhase(Phase.WaitingPartner, $"Esperando a que {partnerCharacter.DisplayName} cierre su turno…");
+                SetPhase(Phase.WaitingPartner, $"Esperando a que {partner?.name ?? "tu compañero"} cierre su turno…{_partnerNote}");
                 return;
             }
 
             if (_playingRound != s.CurrentRound)
             {
                 _playingRound = s.CurrentRound;
-                _roll = 0;
-                _turnStart = localCharacter.Cell;
-                cameraRig.FocusOn(localCharacter.transform.position);
-                string extra = partner != null && partner.lastRoll > 0 ? $"\n{partnerCharacter.DisplayName} sacó un {partner.lastRoll}" : "";
-                SetPhase(Phase.ReadyToRoll, (OnDoor(localCharacter.Cell)
-                    ? "¡Estás ante la puerta! Ábrela para enfrentarte al jefe o tira el dado."
-                    : "¡Tu turno! Pulsa el dado.") + extra);
+                _teamRolls.Clear();
+                string extra = partner != null && partner.lastRoll > 0
+                    ? $"\n{partner.name} sacó {string.Join(", ", partner.rolls != null && partner.rolls.Count > 0 ? partner.rolls : new List<int> { partner.lastRoll })}"
+                    : "";
+                ActivateCharacter(0, extra);
             }
         }
+
+        /// <summary>Equipo del compañero: solo se ve si está en esta misma sala del mapa.</summary>
+        private void ShowPartner(CoopPlayerState partner)
+        {
+            bool here = partner != null && (string.IsNullOrEmpty(partner.scene) || partner.scene == SceneName);
+            _partnerNote = partner != null && !here ? $"\n{partner.name} está en {DungeonWorld.NameOf(partner.scene)}." : "";
+            if (!here)
+            {
+                foreach (var c in _partners) c.gameObject.SetActive(false);
+                _partnerPlaced = false;
+                return;
+            }
+
+            var team = partner.team != null && partner.team.Count > 0 ? partner.team : new List<string> { partner.appearanceJson };
+            if (_partners.Count == 0) BuildTeam(_partners, partnerCharacter, team.Count);
+            bool changed = _partnerTeam == null || !_partnerTeam.SequenceEqual(team);
+            for (int i = 0; i < _partners.Count; i++)
+            {
+                var c = _partners[i];
+                bool used = i < team.Count;
+                if (c.gameObject.activeSelf != used) c.gameObject.SetActive(used);
+                if (!used) continue;
+                if (changed) c.SetAppearance(CharacterAppearance.FromJson(team[i]), partner.name);
+                var cell = partner.CellOf(i);
+                if (!_partnerPlaced) c.Place(cell, board.layout.FindFirst('R', cell));
+                else if (c.Cell != cell) c.MoveTo(cell);
+            }
+            _partnerTeam = team;
+            _partnerPlaced = true;
+        }
+
+        /// <summary>Le da el turno al personaje 'index' del equipo.</summary>
+        private void ActivateCharacter(int index, string extra = "")
+        {
+            _active = index;
+            localCharacter = _mine[index];
+            _roll = 0;
+            _turnStart = localCharacter.Cell;
+            cameraRig.FocusOn(localCharacter.transform.position);
+            string who = _mine.Count > 1 ? $"{localCharacter.DisplayName} ({index + 1}/{_mine.Count}): " : "";
+            SetPhase(Phase.ReadyToRoll, who + (OnDoor(localCharacter.Cell)
+                ? "¡Estás ante la puerta! Ábrela o tira el dado."
+                : "¡Tu turno! Pulsa el dado.") + extra + _partnerNote);
+        }
+
+        private bool IsLastCharacter => _active >= _mine.Count - 1;
 
         // ───────────────────────── Turno local ─────────────────────────
 
@@ -219,14 +351,25 @@ namespace Underveil.CoopBoard
             });
         }
 
+        /// <summary>"Siguiente personaje" o, con el último del equipo, "Cerrar turno".</summary>
         public async void EndTurn()
         {
             if (CurrentPhase != Phase.ReadyToEnd && !(allowStay && CurrentPhase == Phase.ChoosingTile)) return;
             board.ClearHighlight();
+            while (_teamRolls.Count <= _active) _teamRolls.Add(0);
+            _teamRolls[_active] = _roll;
+            if (!IsLastCharacter)
+            {
+                ActivateCharacter(_active + 1);
+                return;
+            }
+
             SetPhase(Phase.WaitingPartner, "Enviando turno…");
+            var cells = _mine.Select(c => c.Cell).ToList();
             try
             {
-                await _service.EndTurnAsync(_playingRound, localCharacter.Cell, _roll);
+                if (_service is ICoopTeamMatchService ts) await ts.EndTeamTurnAsync(_playingRound, cells, _teamRolls.ToList());
+                else await _service.EndTurnAsync(_playingRound, cells[0], _teamRolls.Count > 0 ? _teamRolls[0] : _roll);
                 OnLocalTurnEnded?.Invoke(localCharacter.Cell, _roll);
             }
             catch (Exception) { board.Highlight(_targets); SetPhase(Phase.ReadyToEnd, "No se pudo enviar el turno. Reintenta."); }
@@ -295,7 +438,7 @@ namespace Underveil.CoopBoard
             if (CurrentPhase != Phase.ReadyToRoll || !OnDoor(localCharacter.Cell)) return;
             var target = DoorTarget(localCharacter.Cell);
             board.ClearHighlight();
-            SetPhase(Phase.Moving, target == DungeonWorld.Boss ? "Abriendo la puerta… ¡Prepárate para el jefe!"
+            SetPhase(Phase.Moving, DungeonWorld.IsBoss(target) ? "Abriendo la puerta… ¡Prepárate para el jefe!"
                                                                : $"Abriendo la puerta hacia {DungeonWorld.NameOf(target)}…");
             StartCoroutine(EnterDoor(target));
         }
@@ -406,7 +549,7 @@ namespace Underveil.CoopBoard
                 int n = Mathf.Abs(d.delta);
                 int floor = FloorHere + d.delta;
                 _floorTitles[i].text = $"{(d.delta > 0 ? "SUBIR" : "BAJAR")} {n} PLANTA{(n == 1 ? "" : "S")}";
-                _floorSubs[i].text = $"Planta {(floor > 0 ? "+" : "")}{floor} · {DungeonWorld.NameOf(d.scene)}";
+                _floorSubs[i].text = $"Planta {floor} · {DungeonWorld.NameOf(d.scene)}";
                 _floorScenes[i] = d.scene;
             }
         }
@@ -428,7 +571,7 @@ namespace Underveil.CoopBoard
             {
                 var t = DoorTarget(localCharacter.Cell);
                 _contextTitle.text = "ABRIR PUERTA";
-                _contextSub.text = t == DungeonWorld.Boss ? "Entrar a la sala del jefe" : "Ir a " + DungeonWorld.NameOf(t);
+                _contextSub.text = DungeonWorld.IsBoss(t) ? "Entrar a la sala del jefe" : "Ir a " + DungeonWorld.NameOf(t);
             }
             else if (stairs)
             {
@@ -467,7 +610,7 @@ namespace Underveil.CoopBoard
             var neonPurple = board.theme != null ? board.theme.neonPurple : new Color(0.75f, 0.25f, 1f);
             var neonCyan = board.theme != null ? board.theme.neonCyan : new Color(0.2f, 0.85f, 1f);
 
-            var end = UiKit.CardButton(panel, "EndTurn", "Cerrar turno", null, neonCyan, null, out _, out _);
+            var end = UiKit.CardButton(panel, "EndTurn", "Cerrar turno", null, neonCyan, null, out _endTitle, out _);
             UiKit.Offsets((RectTransform)end.transform, Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, 96));
             endTurnButton = end;
 
@@ -492,6 +635,7 @@ namespace Underveil.CoopBoard
             if (statusText) statusText.text = msg;
             dice.Interactable = p == Phase.ReadyToRoll;
             endTurnButton.interactable = p == Phase.ReadyToEnd || (allowStay && p == Phase.ChoosingTile);
+            if (_endTitle) _endTitle.text = IsLastCharacter ? "Cerrar turno" : "Siguiente personaje";
             RefreshContextButton();
             RefreshElevatorButtons();
         }

@@ -7,11 +7,14 @@ using UnityEngine;
 namespace Underveil.CoopBoard
 {
     /// <summary>
-    /// Backend sin red para probar la demo antes de tener el proyecto de Firebase.
-    /// Simula un compañero que tarda unos segundos en tirar, moverse y cerrar su turno.
+    /// Backend sin red para probar el tablero en el editor, sin sala.
+    /// Con simulatePartner simula un compañero que tarda unos segundos en tirar, moverse y
+    /// cerrar su turno; sin él se juega en solitario.
     /// </summary>
-    public class LocalCoopMatchService : MonoBehaviour, ICoopMatchService
+    public class LocalCoopMatchService : MonoBehaviour, ICoopTeamMatchService
     {
+        [Tooltip("Simula un compañero. Desactivado: partida en solitario (1 jugador).")]
+        public bool simulatePartner = true;
         public DungeonLayout layout;
         public Vector2 partnerThinkSeconds = new Vector2(2.5f, 6f);
         public bool partnerJoinsLate = true;
@@ -31,12 +34,34 @@ namespace Underveil.CoopBoard
 
         public Task JoinAsync(string matchId, string playerName, string appearanceJson, Vector2Int startA, Vector2Int startB)
         {
-            _state = new CoopMatchState { matchId = matchId };
+            _state = new CoopMatchState { matchId = matchId, requiredPlayers = simulatePartner ? 2 : 1 };
             _state.players[LocalPlayerId] = new CoopPlayerState
-            { id = LocalPlayerId, name = playerName, slot = 0, x = startA.x, y = startA.y, appearanceJson = appearanceJson };
+            { id = LocalPlayerId, name = playerName, slot = 0, x = startA.x, y = startA.y, appearanceJson = appearanceJson,
+              scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name };
             Publish();
-            StartCoroutine(PartnerJoin(startB));
+            if (simulatePartner) StartCoroutine(PartnerJoin(startB));
             return Task.CompletedTask;
+        }
+
+        public async Task JoinTeamAsync(string matchId, string playerName, System.Collections.Generic.IList<string> teamJson,
+                                        System.Collections.Generic.IList<Vector2Int> teamA, System.Collections.Generic.IList<Vector2Int> teamB)
+        {
+            var a = teamA != null && teamA.Count > 0 ? teamA[0] : Vector2Int.zero;
+            var b = teamB != null && teamB.Count > 0 ? teamB[0] : a;
+            string first = teamJson != null && teamJson.Count > 0 ? teamJson[0] : null;
+            await JoinAsync(matchId, playerName, first, a, b);
+            var me = _state.players[LocalPlayerId];
+            me.team = teamJson != null ? teamJson.ToList() : new System.Collections.Generic.List<string>();
+            me.cells = teamA != null ? teamA.ToList() : new System.Collections.Generic.List<Vector2Int>();
+            Publish();
+        }
+
+        public Task EndTeamTurnAsync(int round, System.Collections.Generic.IList<Vector2Int> cells, System.Collections.Generic.IList<int> rolls)
+        {
+            var me = _state.players[LocalPlayerId];
+            me.cells = cells.ToList();
+            me.rolls = rolls.ToList();
+            return EndTurnAsync(round, cells.Count > 0 ? cells[0] : me.Cell, rolls.Count > 0 ? rolls[0] : 0);
         }
 
         private IEnumerator PartnerJoin(Vector2Int startB)

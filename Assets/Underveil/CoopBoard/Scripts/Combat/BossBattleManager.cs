@@ -42,6 +42,8 @@ namespace Underveil.CoopBoard.Combat
         [Header("Partida")]
         public bool useFirebase = false;
         public string matchId = "demo-coop-boss";
+        [Tooltip("Solo sin sala (Play directo en la escena): simula un compañero para probar.")]
+        public bool simulatePartnerWithoutRoom = false;
         [Tooltip("Escena a la que se vuelve al huir, ganar o perder.")]
         public string returnScene = "CoopDungeon3D";
 
@@ -119,7 +121,10 @@ namespace Underveil.CoopBoard.Combat
 #if FIREBASE_COOP
             if (useFirebase) return gameObject.AddComponent<FirebaseCoopMatchService>();
 #endif
+            // Por ahora el combate contra el jefe es en solitario: sin compañero simulado.
+            // (Con sala, el combate compartido con el compañero está pendiente.)
             var local = gameObject.AddComponent<LocalCoopMatchService>();
+            local.simulatePartner = !BeastInstincts.Salas.SalaCoopMatchService.HaySala && simulatePartnerWithoutRoom;
             local.layout = null;   // en la sala del jefe no hay movimiento
             local.partnerAppearanceJson = BoardCharacter.RandomAppearance(database, "Compañero")?.ToJson();
             local.partnerRollProvider = BotRoll;

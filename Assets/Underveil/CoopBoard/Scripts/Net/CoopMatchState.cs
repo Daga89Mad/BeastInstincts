@@ -28,8 +28,20 @@ namespace Underveil.CoopBoard
         public int lastRoll;
         public long updatedAt;
         public string appearanceJson;   // CharacterAppearance en JSON (modelo, color, equipo)
+        /// <summary>Los personajes del jugador (CharacterAppearance en JSON). El primero es appearanceJson.</summary>
+        public List<string> team = new List<string>();
+        /// <summary>Escena (sala del mapa) en la que está el jugador. Vacío = desconocida.</summary>
+        public string scene;
+
+        /// <summary>Casilla de cada personaje del equipo (la primera es x, y).</summary>
+        public List<Vector2Int> cells = new List<Vector2Int>();
+        /// <summary>Tirada de cada personaje en su último turno.</summary>
+        public List<int> rolls = new List<int>();
 
         public Vector2Int Cell => new Vector2Int(x, y);
+
+        /// <summary>Casilla del personaje i del equipo (si no hay datos, la del primero).</summary>
+        public Vector2Int CellOf(int i) => cells != null && i < cells.Count ? cells[i] : Cell;
     }
 
     [Serializable]
@@ -57,7 +69,10 @@ namespace Underveil.CoopBoard
                 {
                     id = kv.Value.id, name = kv.Value.name, slot = kv.Value.slot, x = kv.Value.x, y = kv.Value.y,
                     lastEndedRound = kv.Value.lastEndedRound, lastRoll = kv.Value.lastRoll, updatedAt = kv.Value.updatedAt,
-                    appearanceJson = kv.Value.appearanceJson
+                    appearanceJson = kv.Value.appearanceJson,
+                    team = new List<string>(kv.Value.team ?? new List<string>()), scene = kv.Value.scene,
+                    cells = new List<Vector2Int>(kv.Value.cells ?? new List<Vector2Int>()),
+                    rolls = new List<int>(kv.Value.rolls ?? new List<int>())
                 };
             return c;
         }
