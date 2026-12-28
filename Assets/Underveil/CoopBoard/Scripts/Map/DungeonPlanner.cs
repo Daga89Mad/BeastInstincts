@@ -38,6 +38,8 @@ namespace Underveil.CoopBoard
     public static class DungeonPlanner
     {
         public const int Floors = 3;
+        /// <summary>Planta del jefe final (1..Floors). La partida nunca empieza en ella; para cambiarla basta con este valor.</summary>
+        public const int FinalFloor = 3;
 
         private static readonly string[] Centrals = { DungeonWorld.Lower, DungeonWorld.Stairs, DungeonWorld.Floor1 };
         private static readonly string[] Normals = { DungeonWorld.Main, DungeonWorld.Rect, DungeonWorld.UpperRect };
@@ -81,6 +83,15 @@ namespace Underveil.CoopBoard
             var centrals = Shuffled(Centrals, ref rng);
             var normals = Shuffled(Normals, ref rng);
             var bosses = Shuffled(BossRooms, ref rng);
+
+            // La sala inicial no puede estar en la planta del jefe final: se cambia por la de otra planta al azar
+            const int last = FinalFloor - 1;
+            if (normals[last] == DungeonWorld.Main)
+            {
+                int other = rng.Range(Floors - 1);
+                if (other >= last) other++;
+                (normals[last], normals[other]) = (normals[other], normals[last]);
+            }
 
             for (int i = 0; i < Floors; i++)
             {
