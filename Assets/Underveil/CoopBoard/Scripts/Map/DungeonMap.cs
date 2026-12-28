@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BeastInstincts.Inventario;
 using BeastInstincts.Salas;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -49,6 +50,16 @@ namespace Underveil.CoopBoard
             foreach (var s in scenes)
                 if (_plan.Find(s) != null && _discovered.Add(s)) changed = true;
             if (changed) OnChanged?.Invoke();
+        }
+
+        public static bool IsFloorDiscovered(int floor) => !Plan.rooms.Exists(r => r.floor == floor && !_discovered.Contains(r.scene));
+
+        /// <summary>Descubre de golpe todas las salas de una planta, para los dos jugadores (Radar de Ecos).</summary>
+        public static void RevealFloor(int floor)
+        {
+            foreach (var room in Plan.rooms)
+                if (room.floor == floor && _discovered.Add(room.scene)) OnRoomDiscovered?.Invoke(room.scene);
+            OnChanged?.Invoke();
         }
 
         public static void SetPartnerRoom(string scene)
@@ -106,8 +117,12 @@ namespace Underveil.CoopBoard
             ShowOpenedChests();
             OnChestOpened?.Invoke(chestId);
             OnChanged?.Invoke();
-            if (chest.item == null) return "El cofre está vacío.";
-            if (chest.item != ChestLoot.Key) return $"Has encontrado {chest.item.name}.";
+            if (chest.item != ChestLoot.Key)
+            {
+                LootBag.Add(chest.item);
+                if (chest.item.Exported) InventarioService.Guardar(chest.item);
+                return $"Has encontrado: {chest.item.name}. {chest.item.description}";
+            }
             return Keys >= KeysNeeded
                 ? $"¡Tenéis las {KeysNeeded} llaves! Ya podéis subir a la planta {DungeonPlanner.FinalFloor}."
                 : $"¡Has encontrado una llave! Lleváis {Keys} de {KeysNeeded}.";
@@ -161,6 +176,7 @@ namespace Underveil.CoopBoard
             _matchKey = null;
             _discovered.Clear();
             _opened.Clear();
+            LootBag.Clear();
             _board = null;
             PartnerRoom = null;
             DungeonWorld.LastScene = null;
@@ -175,6 +191,7 @@ namespace Underveil.CoopBoard
         {
             OnRoomDiscovered = null;
             OnChestOpened = null;
+            LootBag.ResetStatics();
             OnChanged = null;
             EndMatch();
         }
@@ -204,6 +221,7 @@ namespace Underveil.CoopBoard
             var view = new GameObject("DungeonMapView");
             SceneManager.MoveGameObjectToScene(view, scene);
             view.AddComponent<DungeonMapView>();
+            if (!DungeonWorld.IsBoss(scene.name)) view.AddComponent<LootBagView>();
         }
 
         private static void PrepareBoard(string scene)

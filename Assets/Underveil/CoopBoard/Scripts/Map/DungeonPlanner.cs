@@ -19,7 +19,7 @@ namespace Underveil.CoopBoard
     {
         public string id, scene;
         public int index;
-        public ChestItem item;            // null = vacío
+        public ChestItem item;
     }
 
     /// <summary>Mapa completo de una partida: 3 plantas y la del jefe final, unidas por el ascensor.</summary>
@@ -135,7 +135,7 @@ namespace Underveil.CoopBoard
                     plan.chests.Add(new PlacedChest
                     {
                         id = $"{room.scene}_{i}", scene = room.scene, index = i,
-                        item = ChestLoot.Items.Length > 0 ? ChestLoot.Items[rng.Range(ChestLoot.Items.Length)] : null,
+                        item = ChestLoot.Pick(rng.Range(ChestLoot.TotalWeight)),
                     });
                 if (room.floor != FinalFloor) keyRooms.Add(room.scene);
             }

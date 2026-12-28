@@ -26,7 +26,8 @@ los dos jugadores tienen el mismo mapa. El botón **MAPA** enseña lo descubiert
 
 En cada sala sin jefe hay uno o dos cofres. Cinco de ellos, en salas distintas de las plantas 1 a 3, guardan
 las llaves que hacen falta para subir a la planta 4. Los objetos que salen en los demás se definen en
-`Scripts/Map/ChestLoot.cs`.
+`Scripts/Map/ChestLoot.cs`. La ropa, las armas y las reliquias se guardan en `Jugadores/{uid}/Inventario`
+(regla de Firestore en `Docs/Menu-Salas.md`).
 
 ## Firebase
 El modo online usa Firebase Auth + Firestore tras el símbolo `FIREBASE_COOP`

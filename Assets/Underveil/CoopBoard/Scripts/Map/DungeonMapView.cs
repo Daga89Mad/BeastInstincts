@@ -55,25 +55,12 @@ namespace Underveil.CoopBoard
 
         private void Build()
         {
-            var canvasGo = new GameObject("MapCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            canvasGo.transform.SetParent(transform, false);
-            var canvas = canvasGo.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 50;   // por encima del tablero y del combate
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            var safe = Node(canvasGo.transform, "Safe");
-            UiKit.Offsets(safe, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            safe.gameObject.AddComponent<SafeArea>();
-
+            var canvas = NewCanvas(transform, "MapCanvas", out var safe);
             var open = UiKit.CardButton(safe, "MapButton", "Mapa", "Llaves", Cyan, Open, out _, out _keys);
             UiKit.Offsets((RectTransform)open.transform, Vector2.one, Vector2.one, new Vector2(-270, -118), new Vector2(-24, -16));
 
             // Ventana: fondo oscuro a pantalla completa (tapa los toques) y panel
-            var dim = UiKit.Panel(canvasGo.transform, "MapWindow", new Color(0, 0, 0, 0.75f));
+            var dim = UiKit.Panel(canvas, "MapWindow", new Color(0, 0, 0, 0.75f));
             UiKit.Offsets(dim, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _window = dim.gameObject;
 
@@ -106,6 +93,25 @@ namespace Underveil.CoopBoard
             Refresh();
         }
 
+        /// <summary>Lienzo a pantalla completa por encima del tablero y del combate. 'safe' es su zona sin notch.</summary>
+        internal static Transform NewCanvas(Transform parent, string name, out RectTransform safe)
+        {
+            var go = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            go.transform.SetParent(parent, false);
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 50;
+            var scaler = go.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            safe = Node(go.transform, "Safe");
+            UiKit.Offsets(safe, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            safe.gameObject.AddComponent<SafeArea>();
+            return go.transform;
+        }
+
         private static RectTransform Node(Transform parent, string name)
         {
             var rt = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
@@ -116,6 +122,7 @@ namespace Underveil.CoopBoard
         private void Open()
         {
             _window.SetActive(true);
+            transform.Find("MapCanvas").GetComponent<Canvas>().sortingOrder = 60;   // sobre el botón de la bolsa
             // El dado no mira si hay interfaz encima: sin la cámara no se puede lanzar a través del mapa
             if (_rig != null) _rig.enabled = false;
             Refresh();
@@ -124,6 +131,7 @@ namespace Underveil.CoopBoard
         private void Close()
         {
             _window.SetActive(false);
+            transform.Find("MapCanvas").GetComponent<Canvas>().sortingOrder = 50;
             if (_rig != null) _rig.enabled = true;
         }
 
