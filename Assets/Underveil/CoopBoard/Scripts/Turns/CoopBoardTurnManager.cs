@@ -90,8 +90,8 @@ namespace Underveil.CoopBoard
             endTurnButton.onClick.AddListener(EndTurn);
 
             // Equipo propio: los 3 personajes elegidos en el lobby (o, sin sala, el último creado)
-            var team = LoadMyTeam();
-            BuildTeam(_mine, localCharacter, team.Count);
+            var team = BoardTeam.LoadMyTeam();
+            BoardTeam.Build(_mine, localCharacter, team.Count);
             for (int t = 0; t < team.Count; t++) _mine[t].SetAppearance(team[t], t == 0 ? "Tú" : $"Tú {t + 1}");
             localCharacter = _mine[0];
             partnerCharacter.gameObject.SetActive(false);
@@ -112,8 +112,8 @@ namespace Underveil.CoopBoard
             }
             else if (DungeonWorld.LastScene != null && DungeonWorld.DoorTo(SceneName, board.layout, DungeonWorld.LastScene, out var back)
                 && DungeonWorld.SpawnNear(board.layout, back, out var na, out var nb)) { a = na; b = nb; }
-            _teamA = SpawnTeam(a, team.Count, null);
-            _teamB = SpawnTeam(b, team.Count, _teamA);
+            _teamA = BoardTeam.SpawnCells(board.layout, a, team.Count);
+            _teamB = BoardTeam.SpawnCells(board.layout, b, team.Count, _teamA);
             SetPhase(Phase.Connecting, "Conectando…");
             try
             {
@@ -127,66 +127,6 @@ namespace Underveil.CoopBoard
 
         /// <summary>Tablero común a todas las salas del mapa cuando se juega con sala.</summary>
         private string MatchKey => SalaCoopMatchService.HaySala ? SalaCoopMatchService.ClaveTablero : matchId;
-
-        private static List<CharacterAppearance> LoadMyTeam()
-        {
-            var team = new List<CharacterAppearance>();
-            if (SalaCoopMatchService.HaySala && SesionPartida.Equipo != null)
-                foreach (var json in SesionPartida.Equipo)
-                {
-                    var a = CharacterAppearance.FromJson(json);
-                    if (a != null) team.Add(a);
-                }
-            if (team.Count == 0)
-            {
-                CharacterCreationController.TryLoad(out var myLook);
-                team.Add(myLook);
-            }
-            return team;
-        }
-
-        /// <summary>La ficha de la escena más copias hasta tener 'count' personajes.</summary>
-        private static void BuildTeam(List<BoardCharacter> list, BoardCharacter template, int count)
-        {
-            if (list.Count == 0) list.Add(template);
-            while (list.Count < count)
-            {
-                var go = new GameObject($"{template.name}_{list.Count + 1}");
-                go.SetActive(false);   // Awake después de copiar los ajustes
-                go.transform.SetParent(template.transform.parent, false);
-                var c = go.AddComponent<BoardCharacter>();
-                c.board = template.board;
-                c.database = template.database;
-                c.controller = template.controller;
-                c.avatars = template.avatars;
-                c.scale = template.scale;
-                c.ringColor = template.ringColor;
-                c.cellOffset = template.cellOffset;
-                c.secondsPerStep = template.secondsPerStep;
-                c.turnSpeed = template.turnSpeed;
-                go.SetActive(true);
-                list.Add(c);
-            }
-        }
-
-        /// <summary>Casillas de salida del equipo: la indicada y las libres más cercanas del mismo nivel.</summary>
-        private List<Vector2Int> SpawnTeam(Vector2Int start, int count, List<Vector2Int> taken)
-        {
-            var cells = new List<Vector2Int> { start };
-            if (count > 1)
-            {
-                var prev = board.layout.Reachable(start, 4, false);
-                foreach (var c in prev.Keys.OrderBy(k => Mathf.Abs(k.x - start.x) + Mathf.Abs(k.y - start.y)))
-                {
-                    if (cells.Count >= count) break;
-                    if (cells.Contains(c) || (taken != null && taken.Contains(c))) continue;
-                    if (board.layout.Get(c) == 'D' || board.layout.LevelOf(c) != board.layout.LevelOf(start)) continue;
-                    cells.Add(c);
-                }
-            }
-            while (cells.Count < count) cells.Add(start);
-            return cells;
-        }
 
         private ICoopMatchService CreateService()
         {
@@ -266,7 +206,7 @@ namespace Underveil.CoopBoard
             }
 
             var team = partner.team != null && partner.team.Count > 0 ? partner.team : new List<string> { partner.appearanceJson };
-            if (_partners.Count == 0) BuildTeam(_partners, partnerCharacter, team.Count);
+            if (_partners.Count == 0) BoardTeam.Build(_partners, partnerCharacter, team.Count);
             bool changed = _partnerTeam == null || !_partnerTeam.SequenceEqual(team);
             for (int i = 0; i < _partners.Count; i++)
             {

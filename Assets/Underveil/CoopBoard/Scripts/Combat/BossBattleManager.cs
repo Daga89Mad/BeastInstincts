@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using BeastInstincts.Salas;
 using Underveil.CharacterCreation;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -11,10 +12,14 @@ namespace Underveil.CoopBoard.Combat
     /// <summary>
     /// Combate por turnos contra el jefe (sin casillas ni movimiento).
     ///
+    /// Cooperativo: los dos jugadores de la sala luchan juntos, cada uno con sus 3 personajes
+    /// (6 luchadores). El primero en llegar espera a que el compañero entre por la puerta del jefe.
+    ///
     /// Cada ronda:
-    ///  1. Cada jugador elige en el menú Atacar / Defender (5 dados de combate) o Huir (3 dados de huida).
-    ///  2. Su acción y sus dados se envían por la partida (campo lastRoll, ver CombatDice.Encode).
-    ///  3. Cuando todos los jugadores activos han enviado, cada cliente resuelve la ronda con la misma
+    ///  1. Cada jugador elige, para cada uno de sus personajes en pie, Atacar / Defender (5 dados de
+    ///     combate) o Huir (3 dados de huida).
+    ///  2. Las acciones y dados se envían juntos por la partida (tiradas, ver CombatDice.Encode).
+    ///  3. Cuando todos los luchadores activos han enviado, cada cliente resuelve la ronda con la misma
     ///     semilla (BossCombatResolver) y reproduce el combate paso a paso: dado de movimientos del jefe,
     ///     a quién elige, si ataca o defiende, sus dados, los dados anulados y la vida que pierde cada uno.
     /// Así todos ven exactamente lo mismo sin que ningún cliente tenga que ser "servidor".
@@ -52,7 +57,16 @@ namespace Underveil.CoopBoard.Combat
         private readonly Dictionary<string, int> _slots = new Dictionary<string, int>();
         private readonly Dictionary<int, Dictionary<string, int>> _rolls = new Dictionary<int, Dictionary<string, int>>();
         private readonly HashSet<string> _placed = new HashSet<string>();
-        private string _partnerId, _partnerAppearance;
+        // Luchadores: id "uid#i" → jugador e índice en su equipo, y su ficha en la escena
+        private readonly Dictionary<string, string> _ownerOf = new Dictionary<string, string>();
+        private readonly Dictionary<string, BoardCharacter> _chars = new Dictionary<string, BoardCharacter>();
+        private readonly List<BoardCharacter> _mine = new List<BoardCharacter>();
+        private readonly List<BoardCharacter> _partners = new List<BoardCharacter>();
+        private List<Vector2Int> _teamA, _teamB;
+        private string _partnerId;
+        // Elección de la ronda: un personaje tras otro
+        private readonly List<string> _toChoose = new List<string>();
+        private readonly Dictionary<string, int> _chosen = new Dictionary<string, int>();
         private int _bossHp;
         private int _resolvedRound;          // última ronda ya reproducida
         private int _submittedRound;         // última ronda enviada por el jugador local
@@ -63,6 +77,13 @@ namespace Underveil.CoopBoard.Combat
 
         private string LocalId => _service?.LocalPlayerId;
         private int Round => _resolvedRound + 1;
+        private string MatchKey => SalaCoopMatchService.HaySala ? SalaCoopMatchService.ClaveJefe(SceneManager.GetActiveScene().name) : matchId;
+        /// <summary>Semilla común a los dos clientes (id de la sala + jefe).</summary>
+        private string SeedKey => SalaCoopMatchService.HaySala ? SesionPartida.SalaId + "/" + MatchKey : matchId;
+
+        private static string FighterId(string uid, int i) => $"{uid}#{i}";
+        private bool IsMine(Fighter f) => _ownerOf.TryGetValue(f.id, out var o) && o == LocalId;
+        private IEnumerable<Fighter> MyFighters => _fighters.Values.Where(IsMine);
 
         // ───────────────────────── Arranque ─────────────────────────
 
@@ -85,8 +106,10 @@ namespace Underveil.CoopBoard.Combat
             bossMoveDie.gameObject.SetActive(false);
             BuildTargetLine();
 
-            CharacterCreationController.TryLoad(out var myLook);
-            localCharacter.SetAppearance(myLook, "Tú");
+            // Mi equipo (3 personajes del lobby o, sin sala, el último creado)
+            var team = BoardTeam.LoadMyTeam();
+            BoardTeam.Build(_mine, localCharacter, team.Count);
+            for (int t = 0; t < team.Count; t++) _mine[t].SetAppearance(team[t], t == 0 ? "Tú" : $"Tú {t + 1}");
             partnerCharacter.gameObject.SetActive(false);
 
             _service = CreateService();
@@ -95,8 +118,16 @@ namespace Underveil.CoopBoard.Combat
 
             var a = board.layout.FindFirst('A', new Vector2Int(1, 1));
             var b = board.layout.FindFirst('B', a);
+            _teamA = BoardTeam.SpawnCells(board.layout, a, team.Count);
+            _teamB = BoardTeam.SpawnCells(board.layout, b, team.Count, _teamA);
             ui.SetStatus("Conectando…");
-            try { await _service.JoinAsync(matchId, localCharacter.DisplayName, myLook?.ToJson(), a, b); }
+            try
+            {
+                if (_service is ICoopTeamMatchService ts)
+                    await ts.JoinTeamAsync(MatchKey, localCharacter.DisplayName, team.Select(t => t?.ToJson()).ToList(), _teamA, _teamB);
+                else
+                    await _service.JoinAsync(MatchKey, localCharacter.DisplayName, team[0]?.ToJson(), a, b);
+            }
             catch (Exception) { /* avisado por OnError */ }
         }
 
@@ -118,13 +149,14 @@ namespace Underveil.CoopBoard.Combat
 
         private ICoopMatchService CreateService()
         {
+            // Partida de verdad: combate cooperativo sobre la sala del lobby
+            if (SalaCoopMatchService.HaySala) return gameObject.AddComponent<SalaCoopMatchService>();
 #if FIREBASE_COOP
             if (useFirebase) return gameObject.AddComponent<FirebaseCoopMatchService>();
 #endif
-            // Por ahora el combate contra el jefe es en solitario: sin compañero simulado.
-            // (Con sala, el combate compartido con el compañero está pendiente.)
+            // Sin sala (Play directo en la escena): en solitario, o con compañero simulado si se pide
             var local = gameObject.AddComponent<LocalCoopMatchService>();
-            local.simulatePartner = !BeastInstincts.Salas.SalaCoopMatchService.HaySala && simulatePartnerWithoutRoom;
+            local.simulatePartner = simulatePartnerWithoutRoom;
             local.layout = null;   // en la sala del jefe no hay movimiento
             local.partnerAppearanceJson = BoardCharacter.RandomAppearance(database, "Compañero")?.ToJson();
             local.partnerRollProvider = BotRoll;
@@ -151,58 +183,85 @@ namespace Underveil.CoopBoard.Combat
         private void OnState(CoopMatchState s)
         {
             _last = s;
-            foreach (var p in s.players.Values)
+            if (!s.players.ContainsKey(LocalId ?? "")) return;
+
+            // Si el compañero ya está a mitad de combate, no se puede entrar (no sabríamos la vida del jefe)
+            if (_resolvedRound == 0 && !_playing && !_over && _fighters.Count == 0
+                && s.players.Values.Any(q => q.id != LocalId && q.lastEndedRound > 0))
             {
-                if (!_fighters.ContainsKey(p.id))
+                _over = true;
+                ui.SetStatus("Tu compañero ya está luchando contra el jefe. Vuelve cuando termine.");
+                StartCoroutine(LeaveAfter(3f));
+                return;
+            }
+
+            foreach (var p in s.players.Values.OrderBy(q => q.id == LocalId ? 0 : 1))
+            {
+                var team = p.team != null && p.team.Count > 0 ? p.team : new List<string> { p.appearanceJson };
+                // Los luchadores se fijan al empezar: quien llega a mitad de combate no entra
+                bool canJoin = _resolvedRound == 0 && !_playing;
+                if (!_fighters.ContainsKey(FighterId(p.id, 0)) && canJoin) AddPlayer(p, team);
+
+                // Guardamos las tiradas de cada ronda en cuanto las vemos (se sobrescriben en la siguiente)
+                if (p.lastEndedRound > _resolvedRound)
                 {
-                    _fighters[p.id] = new Fighter { id = p.id, name = p.id == LocalId ? localCharacter.DisplayName : p.name, hp = playerMaxHp, maxHp = playerMaxHp };
-                    _slots[p.id] = p.slot;
+                    var rolls = p.rolls != null && p.rolls.Count > 0 ? p.rolls : new List<int> { p.lastRoll };
+                    for (int i = 0; i < rolls.Count; i++)
+                    {
+                        if (rolls[i] == 0) continue;
+                        if (!_rolls.TryGetValue(p.lastEndedRound, out var d)) _rolls[p.lastEndedRound] = d = new Dictionary<string, int>();
+                        d[FighterId(p.id, i)] = rolls[i];
+                    }
                 }
-                // Guardamos la tirada de cada ronda en cuanto la vemos (lastRoll se sobrescribe en la siguiente)
-                if (p.lastEndedRound > _resolvedRound && p.lastRoll != 0)
-                {
-                    if (!_rolls.TryGetValue(p.lastEndedRound, out var d)) _rolls[p.lastEndedRound] = d = new Dictionary<string, int>();
-                    d[p.id] = p.lastRoll;
-                }
-                PlaceCharacter(p);
             }
             // Quien se ha ido de la partida cuenta como huido
-            foreach (var f in _fighters.Values) if (!s.players.ContainsKey(f.id) && f.hp > 0) f.fled = true;
+            foreach (var f in _fighters.Values)
+                if (_ownerOf.TryGetValue(f.id, out var o) && !s.players.ContainsKey(o) && f.hp > 0) f.fled = true;
 
             if (!_playing) RefreshCards();   // durante la reproducción las barras las mueve cada paso
             Advance();
         }
 
-        private void PlaceCharacter(CoopPlayerState p)
+        /// <summary>Crea los luchadores y las fichas del equipo de un jugador.</summary>
+        private void AddPlayer(CoopPlayerState p, List<string> team)
         {
             bool isLocal = p.id == LocalId;
-            if (!isLocal)
+            List<BoardCharacter> list;
+            if (isLocal) list = _mine;
+            else
             {
-                if (_partnerId != null && _partnerId != p.id) return;   // la demo muestra un compañero
+                if (_partnerId != null && _partnerId != p.id) return;   // dos jugadores por sala
                 _partnerId = p.id;
-                if (_partnerAppearance != p.appearanceJson || !partnerCharacter.gameObject.activeSelf)
-                {
-                    if (_fighters[p.id].fled) return;
-                    partnerCharacter.gameObject.SetActive(true);
-                    _partnerAppearance = p.appearanceJson;
-                    partnerCharacter.SetAppearance(CharacterAppearance.FromJson(p.appearanceJson), p.name);
-                }
+                BoardTeam.Build(_partners, partnerCharacter, team.Count);
+                list = _partners;
             }
-            if (_placed.Add(p.id))
+
+            var start = p.slot == 0 ? _teamA : _teamB;
+            for (int i = 0; i < team.Count && i < list.Count; i++)
             {
-                var c = isLocal ? localCharacter : partnerCharacter;
-                c.Place(p.Cell, _bossCell);
-                if (isLocal) cameraRig.ShowWholeBoard();
+                var c = list[i];
+                if (!isLocal)
+                {
+                    c.gameObject.SetActive(true);
+                    c.SetAppearance(CharacterAppearance.FromJson(team[i]), p.name);
+                }
+                string id = FighterId(p.id, i);
+                _ownerOf[id] = p.id;
+                _chars[id] = c;
+                _slots[id] = p.slot * 10 + i;
+                _fighters[id] = new Fighter { id = id, name = isLocal || team.Count == 1 ? c.DisplayName : $"{c.DisplayName} ({p.name})", hp = playerMaxHp, maxHp = playerMaxHp };
+                var cell = p.cells != null && p.cells.Count == team.Count ? p.cells[i] : (start != null && i < start.Count ? start[i] : p.Cell);
+                if (_placed.Add(id)) c.Place(cell, _bossCell);
             }
+            if (isLocal) cameraRig.ShowWholeBoard();
         }
 
-        private BoardCharacter CharacterOf(string id) =>
-            id == LocalId ? localCharacter : id == _partnerId ? partnerCharacter : null;
+        private BoardCharacter CharacterOf(string id) => id != null && _chars.TryGetValue(id, out var c) ? c : null;
 
         private void RefreshCards()
         {
             foreach (var f in _fighters.Values.OrderBy(f => _slots[f.id]))
-                ui.SetFighter(f.id, f.name, f.hp, f.maxHp, f.id == LocalId, f.fled);
+                ui.SetFighter(f.id, f.name, f.hp, f.maxHp, IsMine(f), f.fled);
         }
 
         /// <summary>Decide qué toca: reproducir una ronda, elegir acción o esperar.</summary>
@@ -213,7 +272,9 @@ namespace Underveil.CoopBoard.Combat
             var active = _fighters.Values.Where(f => f.Alive).ToList();
             if (_last.players.Count < _last.requiredPlayers && _resolvedRound == 0)
             {
-                ui.SetStatus($"Esperando a un compañero…\nPartida: {_last.matchId}");
+                ui.SetStatus(SalaCoopMatchService.HaySala
+                    ? "Esperando a tu compañero…\nTiene que entrar por la puerta del jefe."
+                    : $"Esperando a un compañero…\nPartida: {_last.matchId}");
                 return;
             }
 
@@ -224,14 +285,14 @@ namespace Underveil.CoopBoard.Combat
                 return;
             }
 
-            var me = _fighters.TryGetValue(LocalId, out var m) ? m : null;
-            if (me == null) return;
+            var mine = MyFighters.ToList();
+            if (mine.Count == 0) return;
 
-            if (!me.Alive)
+            if (!mine.Any(f => f.Alive))
             {
-                // K.O.: seguimos cerrando rondas vacías para que la partida avance
-                if (_submittedRound < Round) { _submittedRound = Round; _ = _service.EndTurnAsync(Round, localCharacter.Cell, 0); }
-                ui.SetStatus("Estás K.O. Mira cómo sigue el combate…");
+                // Todo el equipo K.O.: seguimos cerrando rondas vacías para que la partida avance
+                if (_submittedRound < Round) { _submittedRound = Round; _ = SendRolls(Round, new Dictionary<string, int>()); }
+                ui.SetStatus("Tu equipo está K.O. Mira cómo sigue el combate…");
                 return;
             }
 
@@ -240,43 +301,78 @@ namespace Underveil.CoopBoard.Combat
                 if (!_choosing)
                 {
                     _choosing = true;
-                    ui.SetStatus("¡Tu turno! Elige una acción.");
-                    ui.ShowMenu(true);
+                    _chosen.Clear();
+                    _toChoose.Clear();
+                    _toChoose.AddRange(mine.Where(f => f.Alive).OrderBy(f => _slots[f.id]).Select(f => f.id));
+                    AskNext();
                 }
             }
             else
             {
-                var waiting = active.Where(f => rolls == null || !rolls.ContainsKey(f.id)).Select(f => f.name);
+                // Esperando a otro jugador: se dice su nombre, no el de cada personaje
+                var waiting = active.Where(f => rolls == null || !rolls.ContainsKey(f.id))
+                    .Select(f => _ownerOf.TryGetValue(f.id, out var o) && _last.players.TryGetValue(o, out var pl) ? pl.name : f.name)
+                    .Distinct();
                 ui.SetStatus("Esperando a " + string.Join(", ", waiting) + "…");
             }
         }
 
         // ───────────────────────── Turno local ─────────────────────────
 
+        /// <summary>Muestra el menú para el siguiente personaje que tiene que elegir.</summary>
+        private void AskNext()
+        {
+            var f = _fighters[_toChoose[_chosen.Count]];
+            ui.HighlightFighter(f.id);
+            string n = _toChoose.Count > 1 ? $" ({_chosen.Count + 1}/{_toChoose.Count})" : "";
+            ui.SetStatus($"¡Tu turno! Elige una acción para {f.name}{n}.");
+            ui.ShowMenu(true);
+        }
+
         private void Choose(CombatAction action)
         {
-            if (!_choosing || _playing) return;
+            if (!_choosing || _playing || _chosen.Count >= _toChoose.Count) return;
             if (action == CombatAction.Skill) return;   // aún no disponible
-            _choosing = false;
             ui.ShowMenu(false);
 
+            var f = _fighters[_toChoose[_chosen.Count]];
             var faces = CombatDice.Roll(action, new System.Random(Guid.NewGuid().GetHashCode()));
             int round = Round;
-            ui.SetPlayerTrayLabel($"{localCharacter.DisplayName} · {ActionName(action)}");
+            _chosen[f.id] = CombatDice.Encode(action, faces);
+            ui.SetPlayerTrayLabel($"{f.name} · {ActionName(action)}");
             ui.SetStatus("Lanzando dados…");
             playerTray.Roll(action, faces, async () =>
             {
-                ui.SetStatus(Summary(action, faces));
+                ui.SetStatus($"{f.name}: {Summary(action, faces)}");
+                if (_chosen.Count < _toChoose.Count) { AskNext(); return; }
+
+                _choosing = false;
+                ui.HighlightFighter(null);
                 _submittedRound = round;
-                try { await _service.EndTurnAsync(round, localCharacter.Cell, CombatDice.Encode(action, faces)); }
+                try { await SendRolls(round, _chosen); }
                 catch (Exception)
                 {
                     _submittedRound = round - 1;
                     ui.SetStatus("No se pudo enviar el turno. Elige de nuevo.");
                     _choosing = true;
-                    ui.ShowMenu(true);
+                    _chosen.Clear();
+                    AskNext();
                 }
             });
+        }
+
+        /// <summary>Envía la acción y los dados de cada uno de mis personajes (0 = no juega).</summary>
+        private System.Threading.Tasks.Task SendRolls(int round, Dictionary<string, int> chosen)
+        {
+            var codes = new List<int>();
+            var cells = new List<Vector2Int>();
+            for (int i = 0; i < _mine.Count; i++)
+            {
+                codes.Add(chosen.TryGetValue(FighterId(LocalId, i), out var code) ? code : 0);
+                cells.Add(_mine[i].Cell);
+            }
+            if (_service is ICoopTeamMatchService ts) return ts.EndTeamTurnAsync(round, cells, codes);
+            return _service.EndTurnAsync(round, cells[0], codes[0]);
         }
 
         // ───────────────────────── Reproducción de la ronda ─────────────────────────
@@ -305,14 +401,14 @@ namespace Underveil.CoopBoard.Combat
                 ui.HighlightFighter(f.id);
                 ui.SetPlayerTrayLabel($"{f.name} · {ActionName(f.action)}");
                 bool done = false;
-                if (f.id == LocalId) { playerTray.Show(f.action, f.faces); done = true; }
+                if (IsMine(f)) { playerTray.Show(f.action, f.faces); done = true; }
                 else playerTray.Roll(f.action, f.faces, () => done = true);
                 while (!done) yield return null;
                 ui.SetStatus($"{f.name}: {Summary(f.action, f.faces)}");
                 yield return new WaitForSeconds(beat);
             }
 
-            var result = BossCombatResolver.Resolve(order, _bossHp, CombatDice.Seed(matchId, round));
+            var result = BossCombatResolver.Resolve(order, _bossHp, CombatDice.Seed(SeedKey, round));
 
             foreach (var ev in result.events)
             {
@@ -339,8 +435,9 @@ namespace Underveil.CoopBoard.Combat
             _rolls.Remove(round);
             ui.SetRound(Round);
 
-            // ¿Fin del combate?
-            if (_fighters.TryGetValue(LocalId, out var me) && me.fled)
+            // ¿Fin del combate? Si ninguno de mis personajes sigue en pie y alguno ha huido, me voy.
+            var mine = MyFighters.ToList();
+            if (_bossHp > 0 && mine.Count > 0 && !mine.Any(f => f.Alive) && mine.Any(f => f.fled))
             {
                 _over = true;
                 ui.Banner("¡HAS ESCAPADO!", new Color(0.4f, 1f, 0.5f), 1.5f);
@@ -390,7 +487,7 @@ namespace Underveil.CoopBoard.Combat
                 ui.Banner("¡TROPIEZA! NO PUEDE HUIR", new Color(1f, 0.7f, 0.2f), 0.8f);
                 if (c != null) StartCoroutine(Shake(c.transform, 0.12f, 0.4f));
             }
-            ui.SetFighter(p.id, p.name, ev.playerHpAfter, p.maxHp, p.id == LocalId, ev.fleeOk);
+            ui.SetFighter(p.id, p.name, ev.playerHpAfter, p.maxHp, IsMine(p), ev.fleeOk);
             yield return new WaitForSeconds(0.4f);
             yield return ui.WaitForContinue();   // el jugador avanza a su ritmo
         }
@@ -467,7 +564,7 @@ namespace Underveil.CoopBoard.Combat
                 ui.SetStatus($"{p.name} −{ev.damageToPlayer} PV · Jefe −{ev.damageToBoss} PV");
 
             ui.SetBoss(bossName, ev.bossHpAfter, bossMaxHp);
-            ui.SetFighter(p.id, p.name, ev.playerHpAfter, p.maxHp, p.id == LocalId, false);
+            ui.SetFighter(p.id, p.name, ev.playerHpAfter, p.maxHp, IsMine(p), false);
             if (ev.playerHpAfter <= 0 && c != null)
             {
                 ui.Banner($"¡{p.name.ToUpper()} K.O.!", new Color(1f, 0.2f, 0.3f), 1f);
@@ -637,6 +734,12 @@ namespace Underveil.CoopBoard.Combat
             }
             boss.gameObject.SetActive(false);
             foreach (var l in board.GetComponentsInChildren<Light>()) if (l.name.StartsWith("Boss")) l.enabled = false;
+        }
+
+        private IEnumerator LeaveAfter(float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            Leave();
         }
 
         private void Leave()

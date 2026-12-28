@@ -92,9 +92,10 @@ namespace Underveil.CoopBoard.Combat
             // Tarjetas de jugadores (abajo a la izquierda)
             _cards = new GameObject("Cards", typeof(RectTransform)).GetComponent<RectTransform>();
             _cards.SetParent(_root, false);
-            Place(_cards, new Vector2(0, 0), new Vector2(0, 0), new Vector2(30, 290), new Vector2(420, 260));
+            // Hasta 6 tarjetas: 2 jugadores × 3 personajes
+            Place(_cards, new Vector2(0, 0), new Vector2(0, 0), new Vector2(30, 290), new Vector2(420, 420));
             var vl = _cards.gameObject.AddComponent<VerticalLayoutGroup>();
-            vl.spacing = 12; vl.childControlHeight = false; vl.childForceExpandHeight = false; vl.childAlignment = TextAnchor.LowerLeft;
+            vl.spacing = 8; vl.childControlHeight = false; vl.childForceExpandHeight = false; vl.childAlignment = TextAnchor.LowerLeft;
 
             BuildMenu();
             BuildContinue();
@@ -284,15 +285,15 @@ namespace Underveil.CoopBoard.Combat
             if (!_cardsById.TryGetValue(id, out var card))
             {
                 var rt = Panel(_cards, "Card_" + id, Glass);
-                rt.sizeDelta = new Vector2(420, 76);
+                rt.sizeDelta = new Vector2(420, 62);
                 var frame = rt.GetComponent<Image>();
                 rt.gameObject.AddComponent<Outline>().effectColor = local ? neonB : neonA;
                 var bg = Panel(rt, "Bg", new Color(0.2f, 0.05f, 0.08f, 1f));
-                Place(bg, new Vector2(0, 0), new Vector2(1, 0), new Vector2(14, 12), new Vector2(-14, 32), true);
+                Place(bg, new Vector2(0, 0), new Vector2(1, 0), new Vector2(14, 10), new Vector2(-14, 26), true);
                 var fill = Panel(bg, "Fill", new Color(0.3f, 0.95f, 0.45f));
                 Stretch(fill, Vector2.zero, Vector2.zero);
-                var label = Label(rt, "Name", name, 26, TextAlignmentOptions.TopLeft, Color.white, FontStyles.Bold);
-                Place(label.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -40), new Vector2(-10, -6), true);
+                var label = Label(rt, "Name", name, 22, TextAlignmentOptions.TopLeft, Color.white, FontStyles.Bold);
+                Place(label.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -34), new Vector2(-10, -5), true);
                 card = (fill, label, frame);
                 _cardsById[id] = card;
             }

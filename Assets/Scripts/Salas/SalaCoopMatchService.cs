@@ -8,7 +8,8 @@
 //                             lastEndedRound, lastRoll, updatedAt }
 // (pos y tiradas: casilla y dado de cada uno de los 3 personajes; x, y es el primero)
 // "clave" separa el tablero ("tablero", común a todas las salas del mapa) de
-// cada combate de jefe ("jefe-<escena>").
+// cada combate de jefe ("jefe-<escena>"). En un combate, "activo" dice quién está dentro;
+// mientras alguien lucha, el tablero no le espera para cerrar las rondas.
 // Nombre y personajes de cada jugador salen de la propia sala (jugadores[]).
 // Las salas del mapa descubiertas se comparten en salasDescubiertas (array).
 
@@ -74,16 +75,40 @@ namespace BeastInstincts.Salas
                 int slot = sala.jugadores.FindIndex(j => j.uid == uid);
                 if (slot < 0) throw new BeastException("No estás en esta sala.");
 
-                // Al volver a entrar (otra sala del mapa) se conservan las rondas cerradas.
                 var inicio = (slot == 0 ? teamA : teamB) ?? teamA;
-                await Tareas.ConLimite(_doc.UpdateAsync(new Dictionary<FieldPath, object>
+                var cambios = new Dictionary<FieldPath, object>
                 {
                     { Campo(uid, "escena"), _escena },
                     { Campo(uid, "x"), inicio[0].x },
                     { Campo(uid, "y"), inicio[0].y },
                     { Campo(uid, "pos"), Pos(inicio) },
                     { Campo(uid, "updatedAt"), FieldValue.ServerTimestamp },
-                }));
+                };
+                var tablero = Datos.Mapa(Datos.Mapa(snap.ToDictionary(), "partida"), ClaveTablero);
+                if (EsTablero)
+                {
+                    // Al volver a entrar (otra sala del mapa) se conservan las rondas cerradas.
+                    // Si volvemos del jefe, el compañero ha seguido jugando: nos ponemos en su ronda.
+                    var mio = Datos.Mapa(tablero, uid);
+                    if (mio != null && DungeonWorld.IsBoss(Datos.Texto(mio, "escena")))
+                    {
+                        long ronda = Datos.Entero(mio, "lastEndedRound");
+                        foreach (var otro in sala.jugadores)
+                            if (otro.uid != uid) ronda = Math.Max(ronda, Datos.Entero(Datos.Mapa(tablero, otro.uid), "lastEndedRound"));
+                        cambios[Campo(uid, "lastEndedRound")] = ronda;
+                    }
+                }
+                else
+                {
+                    // Combate nuevo contra el jefe: empezamos de cero y el tablero sabe dónde estamos
+                    // (mientras luchamos no hacemos esperar al compañero que sigue en la mazmorra).
+                    cambios[Campo(uid, "activo")] = true;
+                    cambios[Campo(uid, "lastEndedRound")] = 0;
+                    cambios[Campo(uid, "lastRoll")] = 0;
+                    cambios[Campo(uid, "tiradas")] = new List<object>();
+                    cambios[new FieldPath("partida", ClaveTablero, uid, "escena")] = _escena;
+                }
+                await Tareas.ConLimite(_doc.UpdateAsync(cambios));
 
                 _escucha = _doc.Listen(AlCambiar);   // los avisos de Listen llegan en el hilo principal
                 Conectado?.Invoke(this);
@@ -138,6 +163,8 @@ namespace BeastInstincts.Salas
 
         FieldPath Campo(string uid, string nombre) => new FieldPath("partida", _clave, uid, nombre);
 
+        bool EsTablero => _clave == ClaveTablero;
+
         static List<object> Pos(IList<Vector2Int> cells)
         {
             var r = new List<object>();
@@ -166,16 +193,20 @@ namespace BeastInstincts.Salas
                 var j = sala.jugadores[i];
                 var p = Datos.Mapa(partida, j.uid);
                 if (p == null) continue;   // todavía no ha entrado en el tablero
+                if (!EsTablero && !Datos.Bool(p, "activo")) continue;   // no está en este combate
+                var escena = Datos.Texto(p, "escena");
                 var equipo = j.personajes.Select(x => x.AApariencia().ToJson()).ToList();
                 estado.players[j.uid] = new CoopPlayerState
                 {
                     id = j.uid,
                     name = j.alias,
                     slot = i,
-                    scene = Datos.Texto(p, "escena"),
+                    scene = escena,
                     x = (int)Datos.Entero(p, "x"),
                     y = (int)Datos.Entero(p, "y"),
-                    lastEndedRound = (int)Datos.Entero(p, "lastEndedRound"),
+                    // Quien está luchando contra un jefe no hace esperar al que sigue en la mazmorra
+                    lastEndedRound = EsTablero && j.uid != LocalPlayerId && DungeonWorld.IsBoss(escena)
+                        ? int.MaxValue / 2 : (int)Datos.Entero(p, "lastEndedRound"),
                     lastRoll = (int)Datos.Entero(p, "lastRoll"),
                     appearanceJson = equipo.FirstOrDefault(),
                     team = equipo,
@@ -192,6 +223,10 @@ namespace BeastInstincts.Salas
         public Task LeaveAsync()
         {
             Dispose();
+            // Al salir del combate contra el jefe dejamos de contar en él
+            if (!EsTablero && _doc != null && !string.IsNullOrEmpty(_clave))
+                return _doc.UpdateAsync(new Dictionary<FieldPath, object> { { Campo(LocalPlayerId, "activo"), false } })
+                           .ContinueWith(t => { if (t.IsFaulted) Debug.LogWarning("[Sala] No se pudo salir del combate: " + t.Exception?.GetBaseException().Message); });
             return Task.CompletedTask;
         }
 

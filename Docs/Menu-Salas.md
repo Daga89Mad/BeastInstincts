@@ -88,8 +88,11 @@ escribe en el mismo documento de la sala; ya no hay compañero simulado.
   dice "Siguiente personaje" hasta el último, que dice "Cerrar turno".
 - La ronda termina cuando los dos jugadores han cerrado su turno. Cada uno puede estar en una sala
   distinta del mapa: al compañero solo se le ve si está en la misma sala, y si no, se avisa de dónde está.
-- Al combate contra el jefe se entra en solitario, también sin compañero simulado (el combate
-  compartido está pendiente).
+- El combate contra el jefe también es cooperativo: luchan los dos jugadores con sus 3 personajes
+  (6 luchadores). El primero en llegar espera a que el compañero entre por la puerta del jefe. En cada
+  ronda el jugador elige Atacar, Defender o Huir para cada personaje en pie, y los dos clientes
+  resuelven la ronda igual (misma semilla: id de la sala + jefe). Si el compañero ya está a mitad de
+  combate, no se puede entrar. Mientras uno lucha, el otro sigue jugando en la mazmorra sin esperarle.
 - Si se da Play directamente en la escena de la mazmorra, sin sala, se juega en solitario para
   probar (`simulatePartnerWithoutRoom` en el inspector activa el compañero simulado).
 
@@ -101,6 +104,9 @@ partida: {
   tablero: {
     <uid>: { escena, x, y, pos: [x0, y0, x1, y1, x2, y2], tiradas: [3, 5, 1],
              lastEndedRound, lastRoll, updatedAt }
+  },
+  "jefe-<escena>": {
+    <uid>: { activo, escena, pos, tiradas: [acción y dados de cada personaje], lastEndedRound, ... }
   }
 }
 salasDescubiertas: ["CoopDungeon3D", ...]   // salas del mapa que ha visto cualquiera de los dos
@@ -141,4 +147,4 @@ En Firebase Console > Firestore > base de datos `beastinstincts` > Reglas, añad
 - Escenas de juego de campaña y competitivo.
 - Si un jugador cierra la app dentro de una sala sin pulsar Salir, se queda en ella. Habrá que
   limpiar salas viejas (por ejemplo con una Cloud Function) como en WarZero.
-- Combate contra el jefe entre los dos jugadores, cada uno con sus 3 personajes.
+- Si el primero en llegar al jefe se cansa de esperar, no tiene botón para volver a la mazmorra.
