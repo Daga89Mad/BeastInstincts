@@ -10,12 +10,15 @@ namespace BeastInstincts.Salas
     ///  · Las salas que descubre este jugador se guardan en Partidas/{salaId}.salasDescubiertas.
     ///  · Las que descubre el compañero se añaden al mapa local.
     ///  · Igual con los cofres abiertos (cofresAbiertos): las llaves son comunes a los dos.
+    ///  · La bolsa de objetos de este jugador (LootBag) se guarda en bolsas.{uid} y se recupera al
+    ///    reconectar si la local está vacía.
     ///  · El mapa sabe en qué sala está el compañero.
     /// No necesita nada en la escena: se engancha solo al servicio de la sala.
     /// </summary>
     public static class SalaMapaSync
     {
         static SalaCoopMatchService _servicio;
+        static bool _bolsaLista;   // ya hemos visto la bolsa guardada: a partir de aquí se guarda cada cambio
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Iniciar()
@@ -31,6 +34,9 @@ namespace BeastInstincts.Salas
         {
             if (_servicio != null) Soltar();
             _servicio = s;
+            _bolsaLista = false;
+            s.OnSavedBagChanged += AlRecibirBolsa;
+            LootBag.OnChanged += GuardarBolsa;
             s.OnStateChanged += AlCambiarEstado;
             s.OnDiscoveredChanged += DungeonMap.MergeDiscovered;
             s.OnOpenedChestsChanged += DungeonMap.MergeOpenedChests;
@@ -53,7 +59,9 @@ namespace BeastInstincts.Salas
                 _servicio.OnStateChanged -= AlCambiarEstado;
                 _servicio.OnDiscoveredChanged -= DungeonMap.MergeDiscovered;
                 _servicio.OnOpenedChestsChanged -= DungeonMap.MergeOpenedChests;
+                _servicio.OnSavedBagChanged -= AlRecibirBolsa;
             }
+            LootBag.OnChanged -= GuardarBolsa;   // la bolsa se vacía al salir: eso no se guarda
             DungeonMap.OnRoomDiscovered -= AlDescubrir;
             DungeonMap.OnChestOpened -= AlAbrirCofre;
             _servicio = null;
@@ -62,6 +70,19 @@ namespace BeastInstincts.Salas
         static void AlDescubrir(string escena)
         {
             if (_servicio != null) _ = _servicio.AgregarDescubiertasAsync(new[] { escena });
+        }
+
+        static void AlRecibirBolsa(IDictionary<string, int> guardada)
+        {
+            if (_bolsaLista || _servicio == null) return;
+            _bolsaLista = true;
+            if (LootBag.Items.Count == 0 && guardada != null && guardada.Count > 0) LootBag.Load(guardada);
+            else if (LootBag.Items.Count > 0) GuardarBolsa();
+        }
+
+        static void GuardarBolsa()
+        {
+            if (_bolsaLista && _servicio != null) _ = _servicio.GuardarBolsaAsync(LootBag.Items);
         }
 
         static void AlAbrirCofre(string cofre)

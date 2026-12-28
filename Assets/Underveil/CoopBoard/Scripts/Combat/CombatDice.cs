@@ -2,7 +2,8 @@ using System;
 
 namespace Underveil.CoopBoard.Combat
 {
-    public enum CombatAction { Attack = 0, Defend = 1, Flee = 2, Skill = 3 }
+    /// <summary>Item: usar un consumible de la bolsa (ChestLoot.Items); gasta la acción de la ronda.</summary>
+    public enum CombatAction { Attack = 0, Defend = 1, Flee = 2, Skill = 3, Item = 4 }
 
     /// <summary>Caras que pueden salir en los dados de combate y de huida.</summary>
     public enum DieFace { Sword, Shield, Blank, Run, Stumble }
@@ -23,7 +24,8 @@ namespace Underveil.CoopBoard.Combat
         public static readonly DieFace[] FleeFaces = { DieFace.Run, DieFace.Run, DieFace.Stumble, DieFace.Stumble, DieFace.Stumble, DieFace.Blank };
 
         public static DieFace[] FacesFor(CombatAction a) => a == CombatAction.Flee ? FleeFaces : CombatFaces;
-        public static int CountFor(CombatAction a) => a == CombatAction.Flee ? FleeDiceCount : CombatDiceCount;
+        public static int CountFor(CombatAction a) =>
+            a == CombatAction.Flee ? FleeDiceCount : a == CombatAction.Item ? 0 : CombatDiceCount;
 
         /// <summary>Tira los dados de una acción. Devuelve el índice de cara (0..5) de cada dado.</summary>
         public static int[] Roll(CombatAction a, Random rng)
@@ -63,11 +65,25 @@ namespace Underveil.CoopBoard.Combat
             if (code <= 0) return false;
             code -= 1;
             int act = code / Span;
-            if (act < 0 || act > 3) return false;
+            if (act < 0 || act > 4) return false;
             a = (CombatAction)act;
             int rest = code % Span;
             faces = new int[CountFor(a)];
             for (int i = 0; i < faces.Length; i++) { faces[i] = rest % 6; rest /= 6; }
+            return true;
+        }
+
+        /// <summary>Usar el objeto 'itemIndex' de ChestLoot.Items (sin dados).</summary>
+        public static int EncodeItem(int itemIndex) => 1 + (int)CombatAction.Item * Span + itemIndex;
+
+        /// <summary>Si el código es usar un objeto, su índice en ChestLoot.Items.</summary>
+        public static bool TryDecodeItem(int code, out int itemIndex)
+        {
+            itemIndex = -1;
+            if (code <= 0) return false;
+            code -= 1;
+            if (code / Span != (int)CombatAction.Item) return false;
+            itemIndex = code % Span;
             return true;
         }
 

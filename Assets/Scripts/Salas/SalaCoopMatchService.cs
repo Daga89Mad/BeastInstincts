@@ -43,6 +43,8 @@ namespace BeastInstincts.Salas
         public event Action<IReadOnlyCollection<string>> OnDiscoveredChanged;
         /// Cofres del mapa abiertos por cualquiera de los jugadores (último snapshot).
         public event Action<IReadOnlyCollection<string>> OnOpenedChestsChanged;
+        /// Bolsa de objetos de este jugador guardada en la sala (bolsas.{uid}), en cada snapshot.
+        public event Action<IDictionary<string, int>> OnSavedBagChanged;
 
         /// Se ha entrado en el tablero de la sala (ya se escuchan los cambios). Para el mapa.
         public static event Action<SalaCoopMatchService> Conectado;
@@ -159,6 +161,21 @@ namespace BeastInstincts.Salas
 
         /// Añade cofres a los abiertos de la partida (sin repetir). Las llaves salen de ellos.
         public Task AgregarCofresAsync(IEnumerable<string> cofres) => AgregarAListaAsync("cofresAbiertos", cofres);
+
+        /// Guarda la bolsa de objetos de este jugador (id → cantidad) en bolsas.{uid}.
+        public async Task GuardarBolsaAsync(IReadOnlyDictionary<string, int> bolsa)
+        {
+            if (_doc == null || bolsa == null) return;
+            var mapa = bolsa.Where(kv => kv.Value > 0).ToDictionary(kv => kv.Key, kv => (object)kv.Value);
+            try
+            {
+                await Tareas.ConLimite(_doc.UpdateAsync(new Dictionary<FieldPath, object>
+                {
+                    { new FieldPath("bolsas", LocalPlayerId), mapa },
+                }));
+            }
+            catch (Exception e) { Debug.LogWarning("[Sala] No se pudo guardar la bolsa: " + Tareas.Mensaje(e)); }
+        }
 
         async Task AgregarAListaAsync(string campo, IEnumerable<string> valores)
         {
@@ -294,6 +311,9 @@ namespace BeastInstincts.Salas
             var descubiertas = Datos.Lista(d, "salasDescubiertas").Where(o => o != null).Select(o => o.ToString()).ToList();
             OnDiscoveredChanged?.Invoke(descubiertas);
             OnOpenedChestsChanged?.Invoke(Datos.Lista(d, "cofresAbiertos").Where(o => o != null).Select(o => o.ToString()).ToList());
+            var bolsa = Datos.Mapa(Datos.Mapa(d, "bolsas"), LocalPlayerId);
+            OnSavedBagChanged?.Invoke(bolsa == null ? new Dictionary<string, int>()
+                : bolsa.ToDictionary(kv => kv.Key, kv => (int)Datos.Entero(bolsa, kv.Key)));
         }
 
         public Task LeaveAsync()
@@ -328,11 +348,12 @@ namespace BeastInstincts.Salas
         public Task EndTeamTurnAsync(int round, IList<Vector2Int> cells, IList<int> rolls) => Task.CompletedTask;
         public Task AgregarDescubiertasAsync(IEnumerable<string> escenas) => Task.CompletedTask;
         public Task AgregarCofresAsync(IEnumerable<string> cofres) => Task.CompletedTask;
+        public Task GuardarBolsaAsync(IReadOnlyDictionary<string, int> bolsa) => Task.CompletedTask;
         public Task SaveSharedAsync(string json) => Task.CompletedTask;
         public Task LeaveAsync() => Task.CompletedTask;
         public void Dispose() { }
 
-        void Silenciar() { _ = _clave; _ = _escena; _ = _dentro; OnStateChanged?.Invoke(null); OnDiscoveredChanged?.Invoke(null); OnOpenedChestsChanged?.Invoke(null); Conectado?.Invoke(this); }
+        void Silenciar() { _ = _clave; _ = _escena; _ = _dentro; OnStateChanged?.Invoke(null); OnDiscoveredChanged?.Invoke(null); OnOpenedChestsChanged?.Invoke(null); OnSavedBagChanged?.Invoke(null); Conectado?.Invoke(this); }
 #endif
 
         void OnDestroy()

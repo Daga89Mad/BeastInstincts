@@ -21,6 +21,8 @@ namespace Underveil.CoopBoard.Combat
         public Color danger = new Color(1f, 0.2f, 0.3f);
 
         public event Action<CombatAction> OnActionChosen;
+        /// <summary>Se ha elegido un objeto de la lista (índice en ChestLoot.Items).</summary>
+        public event Action<int> OnItemChosen;
 
         private Canvas _canvas;
         private RectTransform _root, _menu, _cards;
@@ -103,7 +105,7 @@ namespace Underveil.CoopBoard.Combat
 
         // ───────────── Menú ─────────────
 
-        private const float MenuW = 440f, MenuH = 640f;
+        private const float MenuW = 440f, MenuH = 760f;
         private static readonly Vector2 MenuPos = new Vector2(-MenuW - 28f, -MenuH * 0.5f);
         private static Sprite RoundSp => UiKit.Round;
         private static Sprite PillSp => UiKit.Pill;
@@ -143,8 +145,81 @@ namespace Underveil.CoopBoard.Combat
             MenuButton("Atacar", "5 dados de combate", DiceFaceArt.IconSprite(DieFace.Sword, Color.white), new Color(1f, 0.32f, 0.35f), CombatAction.Attack, true, ref y);
             MenuButton("Defender", "5 dados de combate", DiceFaceArt.IconSprite(DieFace.Shield, Color.white), neonB, CombatAction.Defend, true, ref y);
             MenuButton("Habilidad", "Próximamente", DiceFaceArt.BoltSprite(Color.white), new Color(1f, 0.8f, 0.3f), CombatAction.Skill, false, ref y);
+            MenuButton("Objeto", "Usar algo de la bolsa", DiceFaceArt.BoltSprite(Color.white), new Color(0.75f, 0.5f, 1f), CombatAction.Item, true, ref y);
             MenuButton("Huir", "3 dados de huida", DiceFaceArt.IconSprite(DieFace.Run, Color.white), new Color(0.35f, 1f, 0.55f), CombatAction.Flee, true, ref y);
             ShowMenu(false, true);
+        }
+
+        // ───────────── Lista de objetos ─────────────
+
+        /// <summary>Un consumible que se puede elegir en combate.</summary>
+        public struct ItemEntry
+        {
+            public int index;          // en ChestLoot.Items
+            public string name, description;
+            public int count;
+            public bool usable;        // p. ej. Revive sin nadie K.O.
+        }
+
+        private RectTransform _items;
+
+        /// <summary>Sustituye el menú por la lista de objetos. "Volver" regresa al menú.</summary>
+        public void ShowItems(IList<ItemEntry> entries)
+        {
+            ShowMenu(false, true);
+            if (_items) Destroy(_items.gameObject);
+            const float rowH = 66f, gap = 8f, head = 104f;
+            int rows = Mathf.Max(1, entries.Count);
+            float h = head + rows * (rowH + gap) + rowH + 30f;
+
+            _items = Panel(_root, "ItemList", new Color(0.04f, 0.03f, 0.09f, 0.94f));
+            _items.anchorMin = _items.anchorMax = new Vector2(1, 0.5f);
+            _items.pivot = Vector2.zero;
+            _items.anchoredPosition = new Vector2(-MenuW - 28f, -h * 0.5f);
+            _items.sizeDelta = new Vector2(MenuW, h);
+            RoundImg(_items, RoundSp);
+            _items.gameObject.AddComponent<Outline>().effectColor = new Color(neonA.r, neonA.g, neonA.b, 0.55f);
+
+            var title = Label(_items, "Title", "Objetos", 40, TextAlignmentOptions.Left, Color.white, FontStyles.Bold);
+            Place(title.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(34, -84), new Vector2(-30, -30), true);
+
+            float y = -head;
+            if (entries.Count == 0)
+            {
+                var none = Label(_items, "Empty", "No llevas objetos que se puedan usar en combate.", 24, TextAlignmentOptions.TopLeft, new Color(1, 1, 1, 0.6f));
+                none.textWrappingMode = TextWrappingModes.Normal;
+                Place(none.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(34, y - rowH), new Vector2(-30, y), true);
+                y -= rowH + gap;
+            }
+            foreach (var e in entries)
+            {
+                var entry = e;
+                ItemRow(entry.name + (entry.count > 1 ? $"  ×{entry.count}" : ""), entry.description, entry.usable,
+                        () => { HideItems(); OnItemChosen?.Invoke(entry.index); }, ref y, rowH, gap);
+            }
+            ItemRow("‹  Volver", "Elegir otra acción", true, () => { HideItems(); ShowMenu(true); }, ref y, rowH, gap);
+        }
+
+        public void HideItems()
+        {
+            if (_items) Destroy(_items.gameObject);
+            _items = null;
+        }
+
+        private void ItemRow(string text, string sub, bool enabled, Action onClick, ref float y, float h, float gap)
+        {
+            var rt = Panel(_items, "Item", enabled ? new Color(0.16f, 0.1f, 0.26f, 1f) : new Color(0.1f, 0.1f, 0.13f, 0.9f));
+            Place(rt, new Vector2(0, 1), new Vector2(1, 1), new Vector2(22, y - h), new Vector2(-22, y), true);
+            y -= h + gap;
+            RoundImg(rt, RoundSp, 1.3f);
+            var btn = rt.gameObject.AddComponent<Button>();
+            btn.interactable = enabled;
+            if (enabled) btn.onClick.AddListener(() => onClick());
+            var t = Label(rt, "Text", text, 25, TextAlignmentOptions.BottomLeft, enabled ? Color.white : new Color(1, 1, 1, 0.35f), FontStyles.Bold);
+            Place(t.rectTransform, new Vector2(0, 0.5f), new Vector2(1, 1), new Vector2(20, -2), new Vector2(-16, -8), true);
+            var d = Label(rt, "Sub", sub, 17, TextAlignmentOptions.TopLeft, new Color(1, 1, 1, enabled ? 0.6f : 0.25f));
+            d.textWrappingMode = TextWrappingModes.Normal;
+            Place(d.rectTransform, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(20, 4), new Vector2(-16, 0), true);
         }
 
         private void MenuButton(string text, string sub, Sprite icon, Color accent, CombatAction action, bool enabled, ref float y)

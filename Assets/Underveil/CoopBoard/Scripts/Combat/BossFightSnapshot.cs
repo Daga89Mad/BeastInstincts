@@ -18,6 +18,7 @@ namespace Underveil.CoopBoard.Combat
             public string id;
             public int hp;
             public bool fled;
+            public int bonusSwords, bonusShields, bonusDamage;   // mejoras de objetos
         }
 
         public int round;
@@ -29,7 +30,11 @@ namespace Underveil.CoopBoard.Combat
             round = round,
             bossHp = bossHp,
             fighters = fighters.OrderBy(f => f.id, StringComparer.Ordinal)
-                               .Select(f => new FighterState { id = f.id, hp = f.hp, fled = f.fled }).ToList(),
+                               .Select(f => new FighterState
+                               {
+                                   id = f.id, hp = f.hp, fled = f.fled,
+                                   bonusSwords = f.bonusSwords, bonusShields = f.bonusShields, bonusDamage = f.bonusDamage,
+                               }).ToList(),
         };
 
         public string ToJson() => JsonUtility.ToJson(this);

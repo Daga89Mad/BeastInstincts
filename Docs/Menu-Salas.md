@@ -97,6 +97,9 @@ escribe en el mismo documento de la sala; ya no hay compañero simulado.
   En cada ronda el jugador elige Atacar, Defender o Huir para cada personaje en pie. Todos resuelven
   la ronda igual (misma semilla: id de la sala + jefe). Mientras uno lucha, el otro sigue jugando en
   la mazmorra sin esperarle.
+  El botón "Objeto" usa un consumible de la bolsa en lugar de atacar, defender o huir: curar, más
+  espadas o escudos o daño por espada hasta el final del combate, daño mágico, aturdir al jefe esa
+  ronda, huida segura o levantar al primer aliado K.O. Quien usa un objeto no se defiende esa ronda.
 - Si se da Play directamente en la escena de la mazmorra, sin sala, se juega en solitario para
   probar (`simulatePartnerWithoutRoom` en el inspector activa el compañero simulado).
 
@@ -117,6 +120,7 @@ partida: {
 }
 salasDescubiertas: ["CoopDungeon3D", ...]   // salas del mapa que ha visto cualquiera de los dos
 cofresAbiertos: ["<id de cofre>", ...]     // cofres abiertos por cualquiera; dan las llaves (5 para la planta 4)
+bolsas: { <uid>: { "<id de objeto>": cantidad } }   // bolsa de objetos de cada jugador (ChestLoot)
 ```
 
 La ronda actual es la menor `lastEndedRound` de los dos más uno. `SalaMapaSync` guarda las salas

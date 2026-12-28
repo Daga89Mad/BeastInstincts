@@ -67,6 +67,7 @@ namespace Underveil.CoopBoard.Combat
         // Elección de la ronda: un personaje tras otro
         private readonly List<string> _toChoose = new List<string>();
         private readonly Dictionary<string, int> _chosen = new Dictionary<string, int>();
+        private readonly List<ChestItem> _usedItems = new List<ChestItem>();   // gastados esta ronda (se devuelven si falla el envío)
         // Ronda desde la que juega cada jugador (quien entra a ayudar se une más tarde)
         private readonly Dictionary<string, int> _fromRound = new Dictionary<string, int>();
         private bool _synced;   // al unirse a un combate empezado: ya sabemos cómo va
@@ -107,6 +108,7 @@ namespace Underveil.CoopBoard.Combat
             _bossCell = board.layout.FindFirst('K', new Vector2Int(board.Width / 2, board.Height / 2));
             ui.Build(cameraRig.Cam);
             ui.OnActionChosen += Choose;
+            ui.OnItemChosen += ChooseItem;
             ui.SetBoss(bossName, _bossHp, bossMaxHp);
             ui.SetRound(1);
             bossMoveDie.gameObject.SetActive(false);
@@ -264,6 +266,9 @@ namespace Underveil.CoopBoard.Combat
                 if (!_fighters.TryGetValue(fs.id, out var f) || IsMine(f)) continue;
                 f.hp = fs.hp;
                 f.fled = fs.fled;
+                f.bonusSwords = fs.bonusSwords;
+                f.bonusShields = fs.bonusShields;
+                f.bonusDamage = fs.bonusDamage;
                 var c = CharacterOf(f.id);
                 if (c == null) continue;
                 if (f.fled) c.gameObject.SetActive(false);
@@ -378,6 +383,7 @@ namespace Underveil.CoopBoard.Combat
         {
             if (!_choosing || _playing || _chosen.Count >= _toChoose.Count) return;
             if (action == CombatAction.Skill) return;   // aún no disponible
+            if (action == CombatAction.Item) { ui.ShowItems(CombatItems()); return; }
             ui.ShowMenu(false);
 
             var f = _fighters[_toChoose[_chosen.Count]];
@@ -386,24 +392,70 @@ namespace Underveil.CoopBoard.Combat
             _chosen[f.id] = CombatDice.Encode(action, faces);
             ui.SetPlayerTrayLabel($"{f.name} · {ActionName(action)}");
             ui.SetStatus("Lanzando dados…");
-            playerTray.Roll(action, faces, async () =>
+            playerTray.Roll(action, faces, () =>
             {
                 ui.SetStatus($"{f.name}: {Summary(action, faces)}");
-                if (_chosen.Count < _toChoose.Count) { AskNext(); return; }
-
-                _choosing = false;
-                ui.HighlightFighter(null);
-                _submittedRound = round;
-                try { await SendRolls(round, _chosen); }
-                catch (Exception)
-                {
-                    _submittedRound = round - 1;
-                    ui.SetStatus("No se pudo enviar el turno. Elige de nuevo.");
-                    _choosing = true;
-                    _chosen.Clear();
-                    AskNext();
-                }
+                AfterChoice(round);
             });
+        }
+
+        /// <summary>Consumibles de la bolsa que sirven en combate (el Radar de Ecos es del tablero).</summary>
+        private List<BossBattleUI.ItemEntry> CombatItems()
+        {
+            bool someoneKo = _fighters.Values.Any(f => f.hp <= 0 && !f.fled);
+            var list = new List<BossBattleUI.ItemEntry>();
+            for (int i = 0; i < ChestLoot.Items.Length; i++)
+            {
+                var it = ChestLoot.Items[i];
+                int n = LootBag.Count(it.id);
+                if (n <= 0 || it.kind != LootKind.Consumable || it.effect == LootEffect.None || it.effect == LootEffect.RevealFloor) continue;
+                bool usable = it.effect != LootEffect.Revive || someoneKo;
+                list.Add(new BossBattleUI.ItemEntry
+                {
+                    index = i, name = it.name, count = n, usable = usable,
+                    description = usable ? it.description : "No hay nadie K.O.",
+                });
+            }
+            return list;
+        }
+
+        /// <summary>El personaje que tiene el turno usa un objeto: se gasta de la bolsa y ocupa su acción.</summary>
+        private void ChooseItem(int index)
+        {
+            if (!_choosing || _playing || _chosen.Count >= _toChoose.Count) return;
+            var item = index >= 0 && index < ChestLoot.Items.Length ? ChestLoot.Items[index] : null;
+            if (item == null || !LootBag.Use(item.id)) { ui.SetStatus("Ese objeto ya no está en la bolsa."); ui.ShowMenu(true); return; }
+            _usedItems.Add(item);
+
+            var f = _fighters[_toChoose[_chosen.Count]];
+            _chosen[f.id] = CombatDice.EncodeItem(index);
+            ui.SetStatus($"{f.name} usará {item.name}.");
+            AfterChoice(Round);
+        }
+
+        /// <summary>Tras elegir un personaje: el siguiente, o enviar las acciones de todo el equipo.</summary>
+        private async void AfterChoice(int round)
+        {
+            if (_chosen.Count < _toChoose.Count) { AskNext(); return; }
+
+            _choosing = false;
+            ui.HighlightFighter(null);
+            _submittedRound = round;
+            try
+            {
+                await SendRolls(round, _chosen);
+                _usedItems.Clear();
+            }
+            catch (Exception)
+            {
+                foreach (var it in _usedItems) LootBag.Add(it);   // devolver lo gastado
+                _usedItems.Clear();
+                _submittedRound = round - 1;
+                ui.SetStatus("No se pudo enviar el turno. Elige de nuevo.");
+                _choosing = true;
+                _chosen.Clear();
+                AskNext();
+            }
         }
 
         /// <summary>Envía la acción y los dados de cada uno de mis personajes (0 = no juega).</summary>
@@ -433,13 +485,18 @@ namespace Underveil.CoopBoard.Combat
             var order = _fighters.Values.Where(f => FightsIn(f, round)).OrderBy(f => _slots[f.id]).ThenBy(f => f.id).ToList();
             foreach (var f in order)
             {
-                if (CombatDice.TryDecode(rolls[f.id], out var a, out var faces)) { f.action = a; f.faces = faces; }
+                f.itemIndex = -1;
+                if (CombatDice.TryDecodeItem(rolls[f.id], out var item)) { f.action = CombatAction.Item; f.itemIndex = item; f.faces = new int[0]; }
+                else if (CombatDice.TryDecode(rolls[f.id], out var a, out var faces)) { f.action = a; f.faces = faces; }
                 else { f.action = CombatAction.Defend; f.faces = new int[CombatDice.CombatDiceCount]; for (int i = 0; i < f.faces.Length; i++) f.faces[i] = 4; }
             }
 
             // La ronda se resuelve ya (es determinista) y se guarda cómo queda, para quien entre a ayudar.
             // Lo guardan todos los clientes con los mismos datos; no importa quién escriba último.
-            var result = BossCombatResolver.Resolve(order, _bossHp, CombatDice.Seed(SeedKey, round));
+            // Para levantar a un K.O.: todos los que ya estaban en el combate, en orden de tarjeta
+            var allies = _fighters.Values.Where(f => _ownerOf.TryGetValue(f.id, out var ow) && _fromRound.TryGetValue(ow, out var fr0) && fr0 <= round)
+                                         .OrderBy(f => _slots[f.id]).ThenBy(f => f.id).ToList();
+            var result = BossCombatResolver.Resolve(order, _bossHp, CombatDice.Seed(SeedKey, round), allies);
             if (_service is ICoopTeamMatchService ts)
                 _ = ts.SaveSharedAsync(BossFightSnapshot.Of(round, result.bossHp,
                         _fighters.Values.Where(f => _ownerOf.TryGetValue(f.id, out var o) && _fromRound.TryGetValue(o, out var fr) && fr <= round)).ToJson());
@@ -452,6 +509,14 @@ namespace Underveil.CoopBoard.Combat
             {
                 ui.HighlightFighter(f.id);
                 ui.SetPlayerTrayLabel($"{f.name} · {ActionName(f.action)}");
+                if (f.action == CombatAction.Item)
+                {
+                    playerTray.Hide();
+                    var it = f.itemIndex >= 0 && f.itemIndex < ChestLoot.Items.Length ? ChestLoot.Items[f.itemIndex] : null;
+                    ui.SetStatus($"{f.name} usa {it?.name ?? "un objeto"}");
+                    yield return new WaitForSeconds(beat);
+                    continue;
+                }
                 bool done = false;
                 if (IsMine(f)) { playerTray.Show(f.action, f.faces); done = true; }
                 else playerTray.Roll(f.action, f.faces, () => done = true);
@@ -469,6 +534,8 @@ namespace Underveil.CoopBoard.Combat
                     case BattleEventKind.BossMoveCount: yield return MoveCountStep(ev, order.Count(f => f.Alive)); break;
                     case BattleEventKind.Duel: yield return DuelStep(p, ev); break;
                     case BattleEventKind.Strike: yield return StrikeStep(p, ev); break;
+                    case BattleEventKind.Item: yield return ItemStep(p, ev); break;
+                    case BattleEventKind.Stunned: yield return StunnedStep(); break;
                 }
             }
 
@@ -575,9 +642,10 @@ namespace Underveil.CoopBoard.Combat
 
             // Dados de los dos
             string pLabel = p.action == CombatAction.Flee ? "HUYÓ SIN ÉXITO (sin defensa)"
+                          : p.action == CombatAction.Item ? "USÓ UN OBJETO (sin defensa)"
                           : ev.playerRollUsed ? "su ataque ya se usó" : ActionName(p.action);
             ui.SetPlayerTrayLabel($"{p.name} · {pLabel}");
-            playerTray.Show(p.action, p.faces);
+            if (p.action == CombatAction.Item) playerTray.Hide(); else playerTray.Show(p.action, p.faces);
             ui.SetBossTrayLabel($"JEFE · {ActionName(ev.bossAction)}");
             bool done = false;
             bossTray.Roll(CombatAction.Attack, ev.bossFaces, () => done = true);
@@ -625,6 +693,87 @@ namespace Underveil.CoopBoard.Combat
             _targetLine.enabled = false;
             bossTray.Hide();
             ui.SetBossTrayLabel("");
+        }
+
+        private IEnumerator ItemStep(Fighter p, BattleEvent ev)
+        {
+            var c = CharacterOf(p.id);
+            var boss = board.BossRoot;
+            ui.HighlightFighter(p.id);
+            playerTray.Hide();
+            ui.SetPlayerTrayLabel($"{p.name} · {ev.itemName?.ToUpper()}");
+            var violet = new Color(0.75f, 0.5f, 1f);
+            Vector3 Above(BoardCharacter ch) => ch.transform.position + Vector3.up * 2f;
+            switch (ev.itemEffect)
+            {
+                case LootEffect.Heal:
+                    ui.Banner($"{p.name.ToUpper()} SE CURA", new Color(0.3f, 0.95f, 0.45f), 0.9f);
+                    if (c != null) ui.Float(Above(c), $"+{ev.value}", new Color(0.3f, 0.95f, 0.45f), 60);
+                    ui.SetStatus($"{p.name} recupera {ev.value} PV.");
+                    break;
+                case LootEffect.Attack:
+                case LootEffect.Defense:
+                case LootEffect.Power:
+                    string what = ev.itemEffect == LootEffect.Attack ? $"+{ev.value} espada{(ev.value == 1 ? "" : "s")} en cada ataque"
+                                : ev.itemEffect == LootEffect.Defense ? $"+{ev.value} escudo{(ev.value == 1 ? "" : "s")} en cada defensa"
+                                : $"+{ev.value} de daño por espada";
+                    ui.Banner($"{p.name.ToUpper()} SE REFUERZA", violet, 0.9f);
+                    if (c != null) ui.Float(Above(c), "▲", violet, 60);
+                    ui.SetStatus($"{p.name}: {what} hasta el final del combate.");
+                    break;
+                case LootEffect.Magic:
+                    ui.Banner("¡ATAQUE MÁGICO!", violet, 0.9f);
+                    if (c != null && boss != null) StartCoroutine(AimLine(Above(c), boss.position + Vector3.up * 2f));
+                    yield return new WaitForSeconds(beat * 0.5f);
+                    if (boss != null)
+                    {
+                        ui.Float(boss.position + Vector3.up * 2.6f, $"-{ev.damageToBoss}", violet, 70);
+                        StartCoroutine(Shake(boss, 0.15f, 0.4f));
+                    }
+                    ui.SetBoss(bossName, ev.bossHpAfter, bossMaxHp);
+                    ui.SetStatus($"{ev.itemName}: {ev.damageToBoss} de daño que los escudos no paran.");
+                    break;
+                case LootEffect.Stun:
+                    ui.Banner("¡EL JEFE QUEDA ATURDIDO!", new Color(1f, 0.85f, 0.3f), 0.9f);
+                    if (boss != null) StartCoroutine(Shake(boss, 0.1f, 0.6f));
+                    ui.SetStatus("El jefe no actuará esta ronda.");
+                    break;
+                case LootEffect.Escape:
+                    ui.Banner($"¡{p.name.ToUpper()} ESCAPA!", new Color(0.4f, 1f, 0.5f), 0.9f);
+                    if (c != null) StartCoroutine(RunAway(c));
+                    ui.SetFighter(p.id, p.name, p.hp, p.maxHp, IsMine(p), true);
+                    break;
+                case LootEffect.Revive:
+                    if (ev.targetId != null && _fighters.TryGetValue(ev.targetId, out var t))
+                    {
+                        var tc = CharacterOf(t.id);
+                        ui.Banner($"¡{t.name.ToUpper()} SE LEVANTA!", new Color(0.3f, 0.95f, 0.45f), 0.9f);
+                        if (tc != null)
+                        {
+                            tc.Place(tc.Cell, _bossCell);   // de pie otra vez
+                            ui.Float(Above(tc), $"+{ev.value}", new Color(0.3f, 0.95f, 0.45f), 60);
+                        }
+                        ui.SetFighter(t.id, t.name, ev.value, t.maxHp, IsMine(t), false);
+                        ui.SetStatus($"{p.name} levanta a {t.name} con {ev.value} PV.");
+                    }
+                    else ui.SetStatus($"{ev.itemName}: no había nadie K.O.");
+                    break;
+            }
+            if (ev.itemEffect != LootEffect.Escape) ui.SetFighter(p.id, p.name, ev.playerHpAfter, p.maxHp, IsMine(p), false);
+            yield return new WaitForSeconds(0.4f);
+            yield return ui.WaitForContinue();
+            _targetLine.enabled = false;
+        }
+
+        private IEnumerator StunnedStep()
+        {
+            ui.HighlightFighter(null);
+            playerTray.Hide();
+            ui.SetPlayerTrayLabel("");
+            ui.Banner("EL JEFE NO PUEDE MOVERSE", new Color(1f, 0.85f, 0.3f), 1f);
+            ui.SetStatus("El jefe está aturdido: esta ronda no ataca ni se defiende.");
+            yield return new WaitForSeconds(0.4f);
+            yield return ui.WaitForContinue();
         }
 
         private IEnumerator StrikeStep(Fighter p, BattleEvent ev)
@@ -806,7 +955,8 @@ namespace Underveil.CoopBoard.Combat
         // ───────────────────────── Textos ─────────────────────────
 
         private static string ActionName(CombatAction a) =>
-            a == CombatAction.Attack ? "ATACA" : a == CombatAction.Defend ? "DEFIENDE" : a == CombatAction.Flee ? "HUYE" : "HABILIDAD";
+            a == CombatAction.Attack ? "ATACA" : a == CombatAction.Defend ? "DEFIENDE" : a == CombatAction.Flee ? "HUYE"
+            : a == CombatAction.Item ? "OBJETO" : "HABILIDAD";
 
         private static string Summary(CombatAction a, int[] faces)
         {
