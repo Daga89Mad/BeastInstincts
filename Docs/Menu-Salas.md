@@ -120,6 +120,7 @@ partida: {
 }
 salasDescubiertas: ["CoopDungeon3D", ...]   // salas del mapa que ha visto cualquiera de los dos
 cofresAbiertos: ["<id de cofre>", ...]     // cofres abiertos por cualquiera; dan las llaves (5 para la planta 4)
+criaturasVencidas: ["<id de criatura>", ...]   // criaturas del mapa ya vencidas
 bolsas: { <uid>: { "<id de objeto>": cantidad } }   // bolsa de objetos de cada jugador (ChestLoot)
 ```
 

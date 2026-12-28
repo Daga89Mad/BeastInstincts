@@ -199,8 +199,28 @@ namespace Underveil.CoopBoard
                 string extra = partner != null && partner.lastRoll > 0
                     ? $"\n{partner.name} sacó {string.Join(", ", partner.rolls != null && partner.rolls.Count > 0 ? partner.rolls : new List<int> { partner.lastRoll })}"
                     : "";
-                ActivateCharacter(0, extra);
+                StartRound(_playingRound, extra);
             }
+        }
+
+        /// <summary>
+        /// Ronda nueva: primero se mueven las criaturas de la sala (en la primera ronda tras entrar solo
+        /// se colocan). Si alguna alcanza al equipo, se lucha contra ella en la escena de emboscada.
+        /// Hasta que respondan no se puede tirar el dado.
+        /// </summary>
+        private void StartRound(int round, string extra)
+        {
+            var creatures = DungeonCreatures.Current;
+            if (creatures == null) { ActivateCharacter(0, extra); return; }
+
+            SetPhase(Phase.Moving, "Las criaturas se mueven…");
+            creatures.Resolve(round, _mine.Select(c => c.Cell).ToList(), text =>
+            {
+                if (this == null || _playingRound != round || CurrentPhase != Phase.Moving) return;
+                if (string.IsNullOrEmpty(text)) { ActivateCharacter(0, extra); return; }
+                SetPhase(Phase.Moving, text);
+                StartCoroutine(EnterDoor(DungeonWorld.Ambush));
+            });
         }
 
         /// <summary>Equipo del compañero: solo se ve si está en esta misma sala del mapa.</summary>

@@ -575,7 +575,13 @@ namespace Underveil.CoopBoard.Combat
                 _over = true;
                 ui.Banner("¡VICTORIA!", new Color(1f, 0.85f, 0.3f), 2.5f);
                 ui.SetStatus($"{bossName} ha caído.");
-                if (IsAmbush && OpensAmbushChest())
+                if (IsAmbush && DungeonMap.IsCreatureFight)
+                {
+                    // Criatura vencida: lo apuntan los dos (no da objetos, así que no se duplica nada)
+                    string done = DungeonMap.WinAmbush();
+                    if (!string.IsNullOrEmpty(done)) ui.SetStatus(done);
+                }
+                else if (IsAmbush && OpensAmbushChest())
                 {
                     // Un solo jugador abre el cofre, para que su contenido no salga dos veces
                     string loot = DungeonMap.WinAmbush();
@@ -654,6 +660,8 @@ namespace Underveil.CoopBoard.Combat
             ui.Banner($"{FoeUpper} {(ev.bossAction == CombatAction.Attack ? "ATACA" : "SE DEFIENDE DE")} A {p.name.ToUpper()}",
                       ev.bossAction == CombatAction.Attack ? new Color(1f, 0.3f, 0.35f) : new Color(0.3f, 0.8f, 1f), 1f);
             yield return new WaitForSeconds(beat);
+
+            if (ev.bossAction == CombatAction.Attack) board.PlayEnemyAttack();   // animación del enemigo, si tiene
 
             // Dados de los dos
             string pLabel = p.action == CombatAction.Flee ? "HUYÓ SIN ÉXITO (sin defensa)"
