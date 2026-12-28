@@ -122,7 +122,10 @@ namespace Underveil.CoopBoard
             string original = DungeonWorld.BaseMapFor(scene);
             string current = board.layout.map;
             string map = DungeonPlanner.MapWithDoors(_plan, _plan.Find(scene), DungeonLayout.SameSize(current, original) ? current : original);
-            if (map == current) return;
+            // La sala del jefe final es una copia de otra: su cubo se vuelve a generar con su color
+            bool recolor = DungeonWorld.TryBoss(scene, out var boss) && board.bossColor != boss.color;
+            if (map == current && !recolor) return;
+            if (recolor) board.bossColor = boss.color;
 
             var layout = ScriptableObject.CreateInstance<DungeonLayout>();   // copia: no se toca el asset
             layout.map = map;

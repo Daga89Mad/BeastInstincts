@@ -7,13 +7,14 @@ using UnityEngine.UI;
 namespace Underveil.CoopBoard
 {
     /// <summary>
-    /// Botón «MAPA» (arriba a la derecha) y ventana con las 3 plantas. Lo crea DungeonMap en cada sala.
+    /// Botón «MAPA» (arriba a la derecha) y ventana con todas las plantas. Lo crea DungeonMap en cada sala.
     /// Se dibujan las salas descubiertas por cualquiera de los dos jugadores; las que están detrás de una
     /// puerta que nadie ha cruzado salen como «?», y el resto no aparece.
     /// </summary>
     public class DungeonMapView : MonoBehaviour
     {
-        private const float ColumnW = 540f, Pitch = 176f, BoxW = 156f, BoxH = 116f;
+        private const float PitchX = 176f, PitchY = 138f, BoxW = 156f, BoxH = 116f;
+        private const float CellW = 830f, CellH = 340f, HeaderW = 170f;
 
         private static readonly Color Glass = new Color(0.04f, 0.03f, 0.09f, 0.97f);
         private static readonly Color Cyan = new Color(0.2f, 0.85f, 1f);
@@ -29,6 +30,9 @@ namespace Underveil.CoopBoard
             [DungeonWorld.Lower] = "Ascensor",
             [DungeonWorld.Stairs] = "Ascensor",
             [DungeonWorld.Floor1] = "Ascensor",
+            [DungeonWorld.Floor4] = "Ascensor",
+            [DungeonWorld.Floor4Hall] = "Antesala",
+            [DungeonWorld.Floor4Vault] = "Cámara helada",
         };
 
         private string _here;
@@ -87,9 +91,10 @@ namespace Underveil.CoopBoard
 
             for (int i = 0; i < _columns.Length; i++)
             {
-                float x = -870 + 40 + i * (ColumnW + 20);
+                // Rejilla de 2 columnas: plantas 1 y 2 arriba, 3 y 4 abajo
+                float x = i % 2 == 0 ? -840 : 10, y = i / 2 == 0 ? -20 : -372;
                 var col = UiKit.Panel(panel, "Floor" + (i + 1), new Color(1, 1, 1, 0.04f));
-                UiKit.Offsets(col, mid, mid, new Vector2(x, -370), new Vector2(x + ColumnW, 310));
+                UiKit.Offsets(col, mid, mid, new Vector2(x, y), new Vector2(x + CellW, y + CellH));
                 UiKit.RoundImg(col, UiKit.Round);
                 _columns[i] = col;
             }
@@ -140,14 +145,14 @@ namespace Underveil.CoopBoard
         private void DrawFloor(DungeonPlan plan, int floor, RectTransform col)
         {
             var header = UiKit.Label(col, "Header", "PLANTA " + floor, 32, TextAlignmentOptions.Center, Cyan, FontStyles.Bold);
-            UiKit.Offsets(header.rectTransform, new Vector2(0, 1), Vector2.one, new Vector2(10, -76), new Vector2(-10, -16));
+            UiKit.Offsets(header.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -64), new Vector2(HeaderW, -12));
 
             // Salas visibles: las descubiertas y, como «?», las que hay detrás de sus puertas
             var visible = plan.rooms.FindAll(r => r.floor == floor && IsVisible(plan, r));
             if (visible.Count == 0)
             {
                 var none = UiKit.Label(col, "Unknown", "Sin explorar", 30, TextAlignmentOptions.Center, Dim);
-                UiKit.Offsets(none.rectTransform, Vector2.zero, Vector2.one, new Vector2(10, 10), new Vector2(-10, -80));
+                UiKit.Offsets(none.rectTransform, Vector2.zero, Vector2.one, new Vector2(HeaderW, 0), Vector2.zero);
                 return;
             }
 
@@ -155,7 +160,13 @@ namespace Underveil.CoopBoard
             Vector2 min = visible[0].pos, max = visible[0].pos;
             foreach (var r in visible) { min = Vector2.Min(min, r.pos); max = Vector2.Max(max, r.pos); }
             var center = (min + max) * 0.5f;
-            Vector2 At(PlacedRoom r) => (r.pos - center) * Pitch + Vector2.down * 30f;
+            Vector2 At(PlacedRoom r) => Vector2.Scale(r.pos - center, new Vector2(PitchX, PitchY));
+
+            // El dibujo se encoge si la planta no cabe en su hueco
+            var content = Node(col, "Rooms");
+            Box(content, new Vector2(HeaderW * 0.5f, 0), Vector2.zero);
+            var size = Vector2.Scale(max - min, new Vector2(PitchX, PitchY)) + new Vector2(BoxW, BoxH);
+            content.localScale = Vector3.one * Mathf.Min(1f, (CellW - HeaderW - 30f) / size.x, (CellH - 24f) / size.y);
 
             // Pasillos primero, para que queden detrás de las salas
             foreach (var r in visible)
@@ -167,11 +178,11 @@ namespace Underveil.CoopBoard
                     if (DungeonMap.IsDiscovered(target) && string.CompareOrdinal(r.scene, target) > 0) continue;   // ya dibujado
                     Vector2 a = At(r), b = At(other);
                     bool horizontal = Mathf.Abs(a.x - b.x) > Mathf.Abs(a.y - b.y);
-                    var bar = UiKit.Panel(col, "Corridor", new Color(Purple.r, Purple.g, Purple.b, 0.8f));
-                    Box(bar, (a + b) * 0.5f, horizontal ? new Vector2(Pitch, 22) : new Vector2(22, Pitch));
+                    var bar = UiKit.Panel(content, "Corridor", new Color(Purple.r, Purple.g, Purple.b, 0.8f));
+                    Box(bar, (a + b) * 0.5f, horizontal ? new Vector2(PitchX, 22) : new Vector2(22, PitchY));
                 }
             }
-            foreach (var r in visible) DrawRoom(r, col, At(r));
+            foreach (var r in visible) DrawRoom(r, content, At(r));
         }
 
         private static bool IsVisible(DungeonPlan plan, PlacedRoom room)

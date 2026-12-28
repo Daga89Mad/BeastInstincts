@@ -7,14 +7,14 @@ namespace Underveil.CoopBoard
     public class PlacedRoom
     {
         public string scene;
-        public int floor;                 // 1..3
+        public int floor;                 // 1..4
         public Vector2Int pos;            // celda dentro de su planta; el ascensor está en (0,0)
         public bool central, boss;
         /// <summary>Lado del muro en el que hay puerta → escena a la que lleva.</summary>
         public readonly Dictionary<DoorSide, string> links = new Dictionary<DoorSide, string>();
     }
 
-    /// <summary>Mapa completo de una partida: 3 plantas unidas por el ascensor.</summary>
+    /// <summary>Mapa completo de una partida: 3 plantas y la del jefe final, unidas por el ascensor.</summary>
     public class DungeonPlan
     {
         public uint seed;
@@ -29,21 +29,24 @@ namespace Underveil.CoopBoard
     /// Genera el mapa de la partida a partir de una semilla. Con la misma semilla sale siempre el mismo
     /// mapa, así que los dos jugadores lo calculan en su móvil sin tener que enviarlo por la red.
     ///
-    ///  · Cada planta tiene en el centro una sala con ascensor (se sortea cuál va en cada planta).
-    ///  · A cada planta le tocan una sala normal y un jefe, también al azar.
+    ///  · Plantas 1 a 3: en el centro, una sala con ascensor; alrededor, una sala normal y un jefe. Se sortea
+    ///    qué salas van en cada planta. La partida empieza en la sala inicial, que está en una de ellas.
     ///  · La sala normal se pega a un lado cualquiera del ascensor; el jefe, a un lado libre del ascensor
     ///    o de la sala normal. Los jefes no llevan a ninguna otra sala.
+    ///  · Planta 4: ascensor, dos salas y el jefe final. Sus salas son siempre las mismas, colocadas al azar, y al
+    ///    jefe final nunca se entra directamente desde el ascensor.
     ///  · Las puertas de cada sala se abren solo en los lados en los que hay otra sala.
     /// </summary>
     public static class DungeonPlanner
     {
-        public const int Floors = 3;
-        /// <summary>Planta del jefe final (1..Floors). La partida nunca empieza en ella; para cambiarla basta con este valor.</summary>
-        public const int FinalFloor = 3;
+        public const int Floors = 4;
+        /// <summary>Planta del jefe final: la última. La partida nunca empieza en ella.</summary>
+        public const int FinalFloor = Floors;
 
         private static readonly string[] Centrals = { DungeonWorld.Lower, DungeonWorld.Stairs, DungeonWorld.Floor1 };
         private static readonly string[] Normals = { DungeonWorld.Main, DungeonWorld.Rect, DungeonWorld.UpperRect };
         private static readonly string[] BossRooms = { DungeonWorld.Boss, DungeonWorld.BossBlue, DungeonWorld.BossGreen };
+        private static readonly string[] FinalNormals = { DungeonWorld.Floor4Hall, DungeonWorld.Floor4Vault };
         private static readonly DoorSide[] Sides = { DoorSide.Top, DoorSide.Bottom, DoorSide.Left, DoorSide.Right };
 
         /// <summary>
@@ -84,16 +87,7 @@ namespace Underveil.CoopBoard
             var normals = Shuffled(Normals, ref rng);
             var bosses = Shuffled(BossRooms, ref rng);
 
-            // La sala inicial no puede estar en la planta del jefe final: se cambia por la de otra planta al azar
-            const int last = FinalFloor - 1;
-            if (normals[last] == DungeonWorld.Main)
-            {
-                int other = rng.Range(Floors - 1);
-                if (other >= last) other++;
-                (normals[last], normals[other]) = (normals[other], normals[last]);
-            }
-
-            for (int i = 0; i < Floors; i++)
+            for (int i = 0; i < FinalFloor - 1; i++)
             {
                 var onFloor = new List<PlacedRoom>
                 {
@@ -104,16 +98,23 @@ namespace Underveil.CoopBoard
                 Attach(onFloor, new PlacedRoom { scene = bosses[i], floor = i + 1, boss = true }, ref rng);
                 plan.rooms.AddRange(onFloor);
             }
+
+            var final = new List<PlacedRoom> { new PlacedRoom { scene = DungeonWorld.Floor4, floor = FinalFloor, pos = Vector2Int.zero, central = true } };
+            plan.elevatorFloors[FinalFloor - 1] = (FinalFloor, DungeonWorld.Floor4);
+            foreach (var scene in Shuffled(FinalNormals, ref rng))
+                Attach(final, new PlacedRoom { scene = scene, floor = FinalFloor }, ref rng);
+            Attach(final, new PlacedRoom { scene = DungeonWorld.FinalBoss, floor = FinalFloor, boss = true }, ref rng, awayFromElevator: true);
+            plan.rooms.AddRange(final);
             return plan;
         }
 
         /// <summary>Pega 'room' a un lado libre, elegido al azar, de una de las salas ya colocadas en la planta.</summary>
-        private static void Attach(List<PlacedRoom> onFloor, PlacedRoom room, ref Rng rng)
+        private static void Attach(List<PlacedRoom> onFloor, PlacedRoom room, ref Rng rng, bool awayFromElevator = false)
         {
             var options = new List<(PlacedRoom host, DoorSide side)>();
             foreach (var host in onFloor)
             {
-                if (host.boss) continue;
+                if (host.boss || (awayFromElevator && host.central)) continue;
                 foreach (var side in Sides)
                 {
                     var cell = host.pos + Offset(side);
@@ -186,7 +187,7 @@ namespace Underveil.CoopBoard
                         oldDoors.Add(c);
                         ch = y == 0 && x > 0 && layout.Get(c + Vector2Int.left) == '_' ? '_' : '#';
                     }
-                    // Solo las tres salas centrales tienen ascensor
+                    // Solo las salas centrales tienen ascensor
                     if (ch == 'E' && !room.central) ch = '.';
                     cells[x, y] = ch;
                 }

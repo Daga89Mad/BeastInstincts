@@ -35,6 +35,11 @@ namespace Underveil.CoopBoard
         public const string UpperRect = "UpperRectRoom3D";
         public const string BossBlue = "BossBlue3D";
         public const string BossGreen = "BossGreen3D";
+        // Planta 4 (copias de otras salas; cada escena sale una sola vez por partida)
+        public const string Floor4 = "Floor4Room3D";        // con ascensor
+        public const string Floor4Hall = "Floor4Hall3D";
+        public const string Floor4Vault = "Floor4Vault3D";
+        public const string FinalBoss = "FinalBoss3D";
 
         /// <summary>Escena de la que venimos (null al arrancar el juego).</summary>
         public static string LastScene;
@@ -50,6 +55,7 @@ namespace Underveil.CoopBoard
             [Boss] = new BossInfo("Centinela del Velo", new Color(1f, 0.1f, 0.15f), null),
             [BossBlue] = new BossInfo("Guardián Abisal", new Color(0.15f, 0.4f, 1f), null),
             [BossGreen] = new BossInfo("Coloso Esmeralda", new Color(0.15f, 0.95f, 0.35f), null),
+            [FinalBoss] = new BossInfo("Soberano del Velo", new Color(0.65f, 0.2f, 1f), null),
         };
 
         private static readonly Dictionary<string, string> Names = new Dictionary<string, string>
@@ -63,6 +69,10 @@ namespace Underveil.CoopBoard
             [UpperRect] = "la sala de las brasas",
             [BossBlue] = "la guarida del Guardián Abisal",
             [BossGreen] = "la guarida del Coloso Esmeralda",
+            [Floor4] = "la sala del ascensor",
+            [Floor4Hall] = "la antesala",
+            [Floor4Vault] = "la cámara helada",
+            [FinalBoss] = "la guarida del jefe final",
         };
 
         /// <summary>Mapa de la sala con las puertas de esta partida (null si no es una sala).</summary>
@@ -80,11 +90,15 @@ namespace Underveil.CoopBoard
                 case Main: return DungeonLayout.MainMap;
                 case Boss:
                 case BossBlue:
-                case BossGreen: return DungeonLayout.BossRoomMap;
-                case Rect: return DungeonLayout.RectRoomMap;
+                case BossGreen:
+                case FinalBoss: return DungeonLayout.BossRoomMap;
+                case Rect:
+                case Floor4Hall: return DungeonLayout.RectRoomMap;
                 case Stairs: return DungeonLayout.StairsRoomMap;
-                case Lower: return DungeonLayout.LowerRoomMap;
-                case Floor1: return DungeonLayout.Floor1RoomMap;
+                case Lower:
+                case Floor4: return DungeonLayout.LowerRoomMap;
+                case Floor1:
+                case Floor4Vault: return DungeonLayout.Floor1RoomMap;
                 case UpperRect: return DungeonLayout.UpperRectRoomMap;
                 default: return null;
             }
