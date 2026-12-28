@@ -203,6 +203,21 @@ namespace Underveil.CoopBoard
             PointLight("GoldLight", p + Vector3.up * 1f, new Color(1f, 0.75f, 0.3f), 2f, T * 2f, false);
         }
 
+        /// <summary>Cofre cerrado que se puede abrir (DungeonBoard3D.ShowChestOpen usa "Lid" y "Lock").</summary>
+        public void LootChest(Vector3 p, string name)
+        {
+            var g = Group(name, p);
+            g.localRotation = Quaternion.Euler(0, 180, 0);
+            Prim(PrimitiveType.Cube, "Rug", g, new Vector3(0, 0.01f, 0), new Vector3(T * 0.9f, 0.02f, T * 0.7f), _t.banner);
+            DungeonBoard3D.Box(g, "Box", new Vector3(0, 0.3f, 0), new Vector3(0.9f, 0.55f, 0.6f), _t.wood);
+            Prim(PrimitiveType.Cube, "Inside", g, new Vector3(0, 0.575f, 0), new Vector3(0.78f, 0.01f, 0.48f), _t.metal);
+            DungeonBoard3D.Box(g, "Lid", new Vector3(0, 0.64f, 0), new Vector3(0.94f, 0.13f, 0.64f), _t.wood);
+            var shine = DungeonBoard3D.Child(g, "Lock");
+            Prim(PrimitiveType.Cube, "Plate", shine, new Vector3(0, 0.55f, 0.32f), new Vector3(0.18f, 0.22f, 0.04f), GlowMat(new Color(1f, 0.75f, 0.2f), 4f));
+            Prim(PrimitiveType.Cube, "Band", shine, new Vector3(0, 0.71f, 0), new Vector3(0.12f, 0.02f, 0.66f), GlowMat(new Color(1f, 0.75f, 0.2f), 2.5f));
+            PointLight("GoldLight", p + Vector3.up * 1f, new Color(1f, 0.75f, 0.3f), 2f, T * 2f, false);
+        }
+
         public void HealShrine(Vector3 p)
         {
             var g = Group("Heal", p);

@@ -24,6 +24,10 @@ La planta 4 tiene tres salas propias
 Las 13 salas tienen que estar en Build Settings. La semilla sale del id de la sala online, así que
 los dos jugadores tienen el mismo mapa. El botón **MAPA** enseña lo descubierto hasta el momento.
 
+En cada sala sin jefe hay uno o dos cofres. Cinco de ellos, en salas distintas de las plantas 1 a 3, guardan
+las llaves que hacen falta para subir a la planta 4. Los objetos que salen en los demás se definen en
+`Scripts/Map/ChestLoot.cs`.
+
 ## Firebase
 El modo online usa Firebase Auth + Firestore tras el símbolo `FIREBASE_COOP`
 (ver `Assets/Underveil/CoopBoard/LEEME.md`). El SDK de Firebase y los ficheros

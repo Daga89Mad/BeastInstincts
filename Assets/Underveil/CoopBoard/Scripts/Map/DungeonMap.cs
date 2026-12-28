@@ -15,8 +15,10 @@ namespace Underveil.CoopBoard
     ///    partida, marca la sala como descubierta y crea el botón del mapa.
     ///  · Al volver al menú se olvida la partida.
     ///
+    /// También lleva los cofres abiertos y las llaves, comunes a los dos jugadores.
+    ///
     /// Red: quien lleve la partida escucha OnRoomDiscovered, envía Discovered y llama a MergeDiscovered con
-    /// lo que haya descubierto el compañero.
+    /// lo que haya descubierto el compañero. Con los cofres, igual: OnChestOpened, OpenedChests, MergeOpenedChests.
     /// </summary>
     public static class DungeonMap
     {
@@ -56,6 +58,91 @@ namespace Underveil.CoopBoard
             OnChanged?.Invoke();
         }
 
+        // ───────────── Cofres y llaves ─────────────
+
+        private static readonly HashSet<string> _opened = new HashSet<string>();
+        private static DungeonBoard3D _board;
+
+        public const int KeysNeeded = DungeonPlanner.Keys;
+
+        /// <summary>Este jugador ha abierto un cofre (id del cofre).</summary>
+        public static event Action<string> OnChestOpened;
+        /// <summary>Cofres abiertos por cualquiera de los dos jugadores.</summary>
+        public static IReadOnlyCollection<string> OpenedChests => _opened;
+        public static bool IsChestOpen(string chestId) => _opened.Contains(chestId);
+
+        /// <summary>Llaves encontradas entre los dos.</summary>
+        public static int Keys
+        {
+            get
+            {
+                int n = 0;
+                foreach (var c in Plan.chests) if (c.item == ChestLoot.Key && _opened.Contains(c.id)) n++;
+                return n;
+            }
+        }
+
+        /// <summary>A la planta del jefe final solo se sube con todas las llaves.</summary>
+        public static bool CanReachFloor(int floor) => floor != DungeonPlanner.FinalFloor || Keys >= KeysNeeded;
+
+        /// <summary>¿Hay un cofre cerrado en una casilla contigua a 'cell', en la sala actual?</summary>
+        public static bool ChestNear(DungeonLayout layout, Vector2Int cell, out string chestId)
+        {
+            foreach (var (chest, at) in ChestsIn(SceneManager.GetActiveScene().name, layout))
+                if (!_opened.Contains(chest.id) && Mathf.Abs(at.x - cell.x) + Mathf.Abs(at.y - cell.y) == 1)
+                {
+                    chestId = chest.id;
+                    return true;
+                }
+            chestId = null;
+            return false;
+        }
+
+        /// <summary>Abre un cofre y devuelve el texto para el jugador.</summary>
+        public static string OpenChest(string chestId)
+        {
+            var chest = Plan.chests.Find(c => c.id == chestId);
+            if (chest == null || !_opened.Add(chestId)) return "Este cofre ya está abierto.";
+            ShowOpenedChests();
+            OnChestOpened?.Invoke(chestId);
+            OnChanged?.Invoke();
+            if (chest.item == null) return "El cofre está vacío.";
+            if (chest.item != ChestLoot.Key) return $"Has encontrado {chest.item.name}.";
+            return Keys >= KeysNeeded
+                ? $"¡Tenéis las {KeysNeeded} llaves! Ya podéis subir a la planta {DungeonPlanner.FinalFloor}."
+                : $"¡Has encontrado una llave! Lleváis {Keys} de {KeysNeeded}.";
+        }
+
+        /// <summary>Añade los cofres abiertos por el compañero. No lanza OnChestOpened.</summary>
+        public static void MergeOpenedChests(IEnumerable<string> chestIds)
+        {
+            if (chestIds == null) return;
+            var plan = Plan;
+            bool changed = false;
+            foreach (var id in chestIds)
+                if (plan.chests.Exists(c => c.id == id) && _opened.Add(id)) changed = true;
+            if (!changed) return;
+            ShowOpenedChests();
+            OnChanged?.Invoke();
+        }
+
+        /// <summary>Cofres de una sala con su casilla.</summary>
+        private static List<(PlacedChest chest, Vector2Int cell)> ChestsIn(string scene, DungeonLayout layout)
+        {
+            var list = new List<(PlacedChest chest, Vector2Int cell)>();
+            var cells = layout.FindAll('J');
+            foreach (var c in Plan.chests)
+                if (c.scene == scene && c.index < cells.Count) list.Add((c, cells[c.index]));
+            return list;
+        }
+
+        private static void ShowOpenedChests()
+        {
+            if (_board == null || _board.layout == null) return;
+            foreach (var (chest, cell) in ChestsIn(_board.gameObject.scene.name, _board.layout))
+                if (_opened.Contains(chest.id)) _board.ShowChestOpen(cell);
+        }
+
         // ───────────── Partida ─────────────
 
         private static void EnsureMatch()
@@ -73,6 +160,8 @@ namespace Underveil.CoopBoard
             _plan = null;
             _matchKey = null;
             _discovered.Clear();
+            _opened.Clear();
+            _board = null;
             PartnerRoom = null;
             DungeonWorld.LastScene = null;
             DungeonWorld.ArrivedByElevator = false;
@@ -85,6 +174,7 @@ namespace Underveil.CoopBoard
         private static void ResetStatics()
         {
             OnRoomDiscovered = null;
+            OnChestOpened = null;
             OnChanged = null;
             EndMatch();
         }
@@ -104,6 +194,8 @@ namespace Underveil.CoopBoard
 
             EnsureMatch();
             PrepareBoard(scene.name);
+            _board = UnityEngine.Object.FindAnyObjectByType<DungeonBoard3D>();
+            ShowOpenedChests();
             if (_discovered.Add(scene.name))
             {
                 OnRoomDiscovered?.Invoke(scene.name);

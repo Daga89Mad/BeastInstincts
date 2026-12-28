@@ -14,11 +14,20 @@ namespace Underveil.CoopBoard
         public readonly Dictionary<DoorSide, string> links = new Dictionary<DoorSide, string>();
     }
 
+    /// <summary>Un cofre de la partida. El cofre número 'index' de una sala es la casilla 'J' número 'index' de su mapa.</summary>
+    public class PlacedChest
+    {
+        public string id, scene;
+        public int index;
+        public ChestItem item;            // null = vacío
+    }
+
     /// <summary>Mapa completo de una partida: 3 plantas y la del jefe final, unidas por el ascensor.</summary>
     public class DungeonPlan
     {
         public uint seed;
         public readonly List<PlacedRoom> rooms = new List<PlacedRoom>();
+        public readonly List<PlacedChest> chests = new List<PlacedChest>();
         /// <summary>Escena del ascensor de cada planta, de abajo arriba.</summary>
         public (int floor, string scene)[] elevatorFloors;
 
@@ -35,6 +44,8 @@ namespace Underveil.CoopBoard
     ///    o de la sala normal. Los jefes no llevan a ninguna otra sala.
     ///  · Planta 4: ascensor, dos salas y el jefe final. Sus salas son siempre las mismas, colocadas al azar, y al
     ///    jefe final nunca se entra directamente desde el ascensor.
+    ///  · Cofres: uno o dos en cada sala sin jefe, así que siempre hay al menos dos por planta. Las llaves están
+    ///    en salas distintas de las plantas 1 a 3; el resto de cofres sortea su contenido (ChestLoot).
     ///  · Las puertas de cada sala se abren solo en los lados en los que hay otra sala.
     /// </summary>
     public static class DungeonPlanner
@@ -42,6 +53,9 @@ namespace Underveil.CoopBoard
         public const int Floors = 4;
         /// <summary>Planta del jefe final: la última. La partida nunca empieza en ella.</summary>
         public const int FinalFloor = Floors;
+
+        /// <summary>Llaves que hay que encontrar para subir a la planta del jefe final.</summary>
+        public const int Keys = 5;
 
         private static readonly string[] Centrals = { DungeonWorld.Lower, DungeonWorld.Stairs, DungeonWorld.Floor1 };
         private static readonly string[] Normals = { DungeonWorld.Main, DungeonWorld.Rect, DungeonWorld.UpperRect };
@@ -105,7 +119,32 @@ namespace Underveil.CoopBoard
                 Attach(final, new PlacedRoom { scene = scene, floor = FinalFloor }, ref rng);
             Attach(final, new PlacedRoom { scene = DungeonWorld.FinalBoss, floor = FinalFloor, boss = true }, ref rng, awayFromElevator: true);
             plan.rooms.AddRange(final);
+            PlaceChests(plan);
             return plan;
+        }
+
+        private static void PlaceChests(DungeonPlan plan)
+        {
+            var rng = new Rng(plan.seed ^ Hash("cofres"));
+            var keyRooms = new List<string>();
+            foreach (var room in plan.rooms)
+            {
+                if (room.boss) continue;
+                int count = 1 + rng.Range(2);
+                for (int i = 0; i < count; i++)
+                    plan.chests.Add(new PlacedChest
+                    {
+                        id = $"{room.scene}_{i}", scene = room.scene, index = i,
+                        item = ChestLoot.Items.Length > 0 ? ChestLoot.Items[rng.Range(ChestLoot.Items.Length)] : null,
+                    });
+                if (room.floor != FinalFloor) keyRooms.Add(room.scene);
+            }
+            var shuffled = Shuffled(keyRooms.ToArray(), ref rng);
+            for (int k = 0; k < Keys; k++)
+            {
+                var inRoom = plan.chests.FindAll(c => c.scene == shuffled[k]);
+                inRoom[rng.Range(inRoom.Count)].item = ChestLoot.Key;
+            }
         }
 
         /// <summary>Pega 'room' a un lado libre, elegido al azar, de una de las salas ya colocadas en la planta.</summary>
@@ -165,7 +204,7 @@ namespace Underveil.CoopBoard
 
         /// <summary>
         /// Mapa en texto de la sala con las puertas de esta partida: cierra las que traía y abre una en cada
-        /// lado enlazado. Las salas de jefe no cambian (se sale de ellas al terminar el combate).
+        /// lado enlazado. Cambia los cofres de adorno ('T') por los de la partida ('J'). Las salas de jefe no cambian (se sale de ellas al terminar el combate).
         /// </summary>
         public static string MapWithDoors(DungeonPlan plan, PlacedRoom room, string baseMap)
         {
@@ -187,6 +226,7 @@ namespace Underveil.CoopBoard
                         oldDoors.Add(c);
                         ch = y == 0 && x > 0 && layout.Get(c + Vector2Int.left) == '_' ? '_' : '#';
                     }
+                    if (ch == 'T') ch = '.';
                     // Solo las salas centrales tienen ascensor
                     if (ch == 'E' && !room.central) ch = '.';
                     cells[x, y] = ch;
@@ -203,6 +243,7 @@ namespace Underveil.CoopBoard
                 else Debug.LogError($"[Mapa] {room.scene} no tiene sitio para una puerta en el lado {side}.");
             }
             Object.Destroy(layout);
+            PutChests(cells, w, h, start, plan.chests.FindAll(c => c.scene == room.scene).Count, room.scene, ref rng);
 
             var sb = new System.Text.StringBuilder(w * h + h);
             for (int y = h - 1; y >= 0; y--)
@@ -211,6 +252,75 @@ namespace Underveil.CoopBoard
                 if (y > 0) sb.Append('\n');
             }
             return sb.ToString();
+        }
+
+        // ───────────── Casillas de los cofres ─────────────
+
+        private static readonly Vector2Int[] Around = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
+
+        /// <summary>
+        /// Coloca los cofres en suelo despejado: junto a una pared u obstáculo si se puede, nunca al lado de una
+        /// puerta, del ascensor, de una salida o de otro cofre, y sin cortar el paso a ninguna casilla.
+        /// </summary>
+        private static void PutChests(char[,] cells, int w, int h, Vector2Int start, int count, string scene, ref Rng rng)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var reach = Flood(cells, w, h, start);
+                var good = new List<Vector2Int>();
+                var usable = new List<Vector2Int>();
+                for (int y = 1; y < h - 1; y++)
+                    for (int x = 1; x < w - 1; x++)
+                    {
+                        var c = new Vector2Int(x, y);
+                        if (cells[x, y] != '.' || !reach.Contains(c) || ChestWithin(cells, w, h, c, 2)) continue;
+                        bool free = true, wall = false;
+                        foreach (var d in Around)
+                        {
+                            char n = cells[x + d.x, y + d.y];
+                            if (n == 'D' || n == 'E' || n == 'A' || n == 'B') free = false;
+                            if (!DungeonLayout.IsWalkableChar(n)) wall = true;
+                        }
+                        if (!free) continue;
+                        cells[x, y] = 'J';
+                        bool open = Flood(cells, w, h, start).Count == reach.Count - 1;
+                        cells[x, y] = '.';
+                        if (!open) continue;
+                        usable.Add(c);
+                        if (wall) good.Add(c);
+                    }
+                var options = good.Count > 0 ? good : usable;
+                if (options.Count == 0) { Debug.LogError($"[Mapa] No cabe el cofre {i} en {scene}."); return; }
+                var pick = options[rng.Range(options.Count)];
+                cells[pick.x, pick.y] = 'J';
+            }
+        }
+
+        private static bool ChestWithin(char[,] cells, int w, int h, Vector2Int c, int distance)
+        {
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (cells[x, y] == 'J' && Mathf.Abs(x - c.x) + Mathf.Abs(y - c.y) <= distance) return true;
+            return false;
+        }
+
+        /// <summary>Casillas a las que se llega andando desde 'start'.</summary>
+        private static HashSet<Vector2Int> Flood(char[,] cells, int w, int h, Vector2Int start)
+        {
+            var seen = new HashSet<Vector2Int> { start };
+            var queue = new Queue<Vector2Int>();
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue();
+                foreach (var d in Around)
+                {
+                    var n = c + d;
+                    if (n.x < 0 || n.y < 0 || n.x >= w || n.y >= h) continue;
+                    if (DungeonLayout.IsWalkableChar(cells[n.x, n.y]) && seen.Add(n)) queue.Enqueue(n);
+                }
+            }
+            return seen;
         }
 
         private static bool PickDoor(char[,] cells, int w, int h, DoorSide side, HashSet<Vector2Int> reach,

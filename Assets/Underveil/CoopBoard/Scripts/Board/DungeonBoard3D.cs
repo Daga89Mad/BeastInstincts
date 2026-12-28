@@ -70,6 +70,19 @@ namespace Underveil.CoopBoard
         /// <summary>Raíz del jefe generado (null si el mapa no tiene 'K').</summary>
         public Transform BossRoot => transform.Find(BuiltName + "/Props/Boss");
 
+        private static string ChestName(Vector2Int c) => $"Chest_{c.x}_{c.y}";
+
+        /// <summary>Abre (en el dibujo) el cofre 'J' de una casilla.</summary>
+        public void ShowChestOpen(Vector2Int cell)
+        {
+            var chest = transform.Find($"{BuiltName}/Props/{ChestName(cell)}");
+            if (chest == null) return;
+            var lid = chest.Find("Lid");
+            lid.localPosition = new Vector3(0, 0.78f, -0.3f);
+            lid.localRotation = Quaternion.Euler(-70, 0, 0);
+            chest.Find("Lock").gameObject.SetActive(false);
+        }
+
         public Vector3 Center => transform.TransformPoint(new Vector3(Width * Tile * 0.5f, 0, Height * Tile * 0.5f));
         public Vector2 SizeWorld => new Vector2(Width * Tile, Height * Tile);
 
@@ -220,6 +233,7 @@ namespace Underveil.CoopBoard
                                 case 'X': props.Crystal(p); break;
                                 case 'T':
                                 case 'Q': props.Chest(p); break;
+                                case 'J': props.LootChest(p, ChestName(c)); break;
                                 case 'L': props.StairMarker(p, theme.neonCyan, true); break;
                                 case 'M': props.StairMarker(p, theme.neonCyan, false); break;
                                 case '^': break;

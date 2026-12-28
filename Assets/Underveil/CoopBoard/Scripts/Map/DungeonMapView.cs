@@ -38,7 +38,7 @@ namespace Underveil.CoopBoard
         private string _here;
         private GameObject _window;
         private readonly RectTransform[] _columns = new RectTransform[DungeonPlanner.Floors];
-        private TMP_Text _count;
+        private TMP_Text _count, _keys;
         private BoardCameraRig _rig;
 
         private void Awake()
@@ -69,8 +69,8 @@ namespace Underveil.CoopBoard
             UiKit.Offsets(safe, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             safe.gameObject.AddComponent<SafeArea>();
 
-            var open = UiKit.CardButton(safe, "MapButton", "Mapa", null, Cyan, Open, out _, out _);
-            UiKit.Offsets((RectTransform)open.transform, Vector2.one, Vector2.one, new Vector2(-250, -112), new Vector2(-24, -20));
+            var open = UiKit.CardButton(safe, "MapButton", "Mapa", "Llaves", Cyan, Open, out _, out _keys);
+            UiKit.Offsets((RectTransform)open.transform, Vector2.one, Vector2.one, new Vector2(-270, -118), new Vector2(-24, -16));
 
             // Ventana: fondo oscuro a pantalla completa (tapa los toques) y panel
             var dim = UiKit.Panel(canvasGo.transform, "MapWindow", new Color(0, 0, 0, 0.75f));
@@ -99,10 +99,11 @@ namespace Underveil.CoopBoard
                 _columns[i] = col;
             }
 
-            var help = UiKit.Label(panel, "Help", "Las salas se descubren cuando tú o tu compañero cruzáis su puerta.", 24, TextAlignmentOptions.Center, Dim);
+            var help = UiKit.Label(panel, "Help", "Las salas se descubren cuando tú o tu compañero cruzáis su puerta. Buscad las llaves en los cofres para subir a la planta " + DungeonPlanner.FinalFloor + ".", 24, TextAlignmentOptions.Center, Dim);
             UiKit.Offsets(help.rectTransform, Vector2.zero, new Vector2(1, 0), new Vector2(40, 14), new Vector2(-40, 62));
 
             _window.SetActive(false);
+            Refresh();
         }
 
         private static RectTransform Node(Transform parent, string name)
@@ -130,9 +131,12 @@ namespace Underveil.CoopBoard
 
         private void Refresh()
         {
-            if (_window == null || !_window.activeSelf) return;
+            if (_window == null) return;
+            string keys = $"Llaves {DungeonMap.Keys} de {DungeonMap.KeysNeeded}";
+            _keys.text = keys;
+            if (!_window.activeSelf) return;
             var plan = DungeonMap.Plan;
-            _count.text = $"{DungeonMap.Discovered.Count} de {plan.rooms.Count} salas descubiertas";
+            _count.text = $"{keys}   ·   Salas {DungeonMap.Discovered.Count} de {plan.rooms.Count}";
 
             for (int i = 0; i < _columns.Length; i++)
             {
@@ -205,7 +209,9 @@ namespace Underveil.CoopBoard
                 else
                 {
                     if (room.central) accent = Cyan;
-                    text = RoomNames[room.scene];
+                    var chests = DungeonMap.Plan.chests.FindAll(c => c.scene == room.scene);
+                    int open = chests.FindAll(c => DungeonMap.IsChestOpen(c.id)).Count;
+                    text = $"{RoomNames[room.scene]}\n<size=75%>Cofres {open} de {chests.Count}</size>";
                 }
             }
 
@@ -221,6 +227,7 @@ namespace Underveil.CoopBoard
             bool tags = known && (here || partner);
             var name = UiKit.Label(frame, "Name", text, known ? 24 : 48, TextAlignmentOptions.Center, known ? Color.white : Dim, FontStyles.Bold);
             name.textWrappingMode = TextWrappingModes.Normal;
+            name.enableAutoSizing = known; name.fontSizeMin = 13; name.fontSizeMax = 24;
             UiKit.Offsets(name.rectTransform, Vector2.zero, Vector2.one, new Vector2(8, tags ? 34 : 6), new Vector2(-8, -6));
             if (!tags) return;
 
