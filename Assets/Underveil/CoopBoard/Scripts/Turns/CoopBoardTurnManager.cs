@@ -559,7 +559,7 @@ namespace Underveil.CoopBoard
             _contextButton.gameObject.SetActive(false);
 
             // Botones de planta del ascensor (apilados encima; solo se ven dentro del ascensor)
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < Mathf.Max(3, DungeonPlanner.Floors - 1); i++)   // un botón por cada otra planta
             {
                 int idx = i;
                 var fb = UiKit.CardButton(panel, "Floor" + i, "Planta", "-", neonCyan, () => UseElevator(_floorScenes[idx]), out var ft, out var fs);
