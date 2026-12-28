@@ -145,6 +145,16 @@ namespace Underveil.CoopBoard
             return local;
         }
 
+        private void OnEnable() => DungeonMap.OnChanged += OnMapChanged;
+        private void OnDisable() => DungeonMap.OnChanged -= OnMapChanged;
+
+        /// <summary>Llaves o cofres cambian (también los que abre el compañero): refrescar botones.</summary>
+        private void OnMapChanged()
+        {
+            RefreshContextButton();
+            RefreshElevatorButtons();
+        }
+
         private void OnDestroy()
         {
             _service?.LeaveAsync();
@@ -441,9 +451,10 @@ namespace Underveil.CoopBoard
         public void UseElevator(string scene)
         {
             if (!ElevatorAvailable || string.IsNullOrEmpty(scene)) return;
+            DungeonWorld.FloorOf(scene, out int there);
+            if (!DungeonMap.CanReachFloor(there)) { ShowMessage(MissingKeysText); return; }   // faltan llaves
             board.ClearHighlight();
             _targets.Clear();
-            DungeonWorld.FloorOf(scene, out int there);
             bool up = there > FloorHere;
             SetPhase(Phase.Moving, up ? "El ascensor sube…" : "El ascensor baja…");
             StartCoroutine(ElevatorRide(scene, up));
@@ -488,16 +499,47 @@ namespace Underveil.CoopBoard
                 var d = dest[i];
                 int n = Mathf.Abs(d.delta);
                 int floor = FloorHere + d.delta;
+                bool reach = DungeonMap.CanReachFloor(floor);
+                _floorButtons[i].interactable = reach;
                 _floorTitles[i].text = $"{(d.delta > 0 ? "SUBIR" : "BAJAR")} {n} PLANTA{(n == 1 ? "" : "S")}";
-                _floorSubs[i].text = $"Planta {floor} · {DungeonWorld.NameOf(d.scene)}";
+                _floorSubs[i].text = reach ? $"Planta {floor} · {DungeonWorld.NameOf(d.scene)}" : $"Planta {floor} · {MissingKeysText}";
                 _floorScenes[i] = d.scene;
             }
         }
 
-        /// <summary>Botón contextual del panel: abrir puerta, subir o bajar.</summary>
+        private static string MissingKeysText
+        {
+            get
+            {
+                int n = Mathf.Max(0, DungeonMap.KeysNeeded - DungeonMap.Keys);
+                return n == 1 ? "Falta 1 llave" : $"Faltan {n} llaves";
+            }
+        }
+
+        // ───────────────────────── Cofres ─────────────────────────
+
+        private string _chestId;
+
+        /// <summary>Hay un cofre cerrado al lado del personaje que tiene el turno (antes o después de moverse).</summary>
+        private bool ChestAvailable =>
+            (CurrentPhase == Phase.ReadyToRoll || CurrentPhase == Phase.ReadyToEnd)
+            && localCharacter != null && DungeonMap.ChestNear(board.layout, localCharacter.Cell, out _chestId);
+
+        /// <summary>Abrir un cofre no gasta el turno: se puede seguir tirando o cerrar.</summary>
+        private void OpenChest()
+        {
+            if (!ChestAvailable) return;
+            string text = DungeonMap.OpenChest(_chestId);
+            if (!string.IsNullOrEmpty(text)) ShowMessage(text);
+            RefreshContextButton();
+            RefreshElevatorButtons();
+        }
+
+        /// <summary>Botón contextual del panel: abrir puerta, abrir cofre, subir o bajar.</summary>
         private void ContextAction()
         {
             if (CurrentPhase == Phase.ReadyToRoll && OnDoor(localCharacter.Cell)) OpenDoor();
+            else if (ChestAvailable) OpenChest();
             else UseStairs();
         }
 
@@ -505,13 +547,19 @@ namespace Underveil.CoopBoard
         {
             if (_contextButton == null) return;
             bool door = CurrentPhase == Phase.ReadyToRoll && OnDoor(localCharacter.Cell);
-            bool stairs = !door && StairsAvailable;
-            _contextButton.gameObject.SetActive(door || stairs);
+            bool chest = !door && ChestAvailable;
+            bool stairs = !door && !chest && StairsAvailable;
+            _contextButton.gameObject.SetActive(door || chest || stairs);
             if (door)
             {
                 var t = DoorTarget(localCharacter.Cell);
                 _contextTitle.text = "ABRIR PUERTA";
                 _contextSub.text = DungeonWorld.IsBoss(t) ? "Entrar a la sala del jefe" : "Ir a " + DungeonWorld.NameOf(t);
+            }
+            else if (chest)
+            {
+                _contextTitle.text = "ABRIR COFRE";
+                _contextSub.text = $"Llaves: {DungeonMap.Keys}/{DungeonMap.KeysNeeded}";
             }
             else if (stairs)
             {

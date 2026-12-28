@@ -41,6 +41,8 @@ namespace BeastInstincts.Salas
 
         /// Salas del mapa descubiertas por cualquiera de los jugadores (último snapshot).
         public event Action<IReadOnlyCollection<string>> OnDiscoveredChanged;
+        /// Cofres del mapa abiertos por cualquiera de los jugadores (último snapshot).
+        public event Action<IReadOnlyCollection<string>> OnOpenedChestsChanged;
 
         /// Se ha entrado en el tablero de la sala (ya se escuchan los cambios). Para el mapa.
         public static event Action<SalaCoopMatchService> Conectado;
@@ -153,15 +155,20 @@ namespace BeastInstincts.Salas
         }
 
         /// Añade salas del mapa a las descubiertas de la partida (sin repetir).
-        public async Task AgregarDescubiertasAsync(IEnumerable<string> escenas)
+        public Task AgregarDescubiertasAsync(IEnumerable<string> escenas) => AgregarAListaAsync("salasDescubiertas", escenas);
+
+        /// Añade cofres a los abiertos de la partida (sin repetir). Las llaves salen de ellos.
+        public Task AgregarCofresAsync(IEnumerable<string> cofres) => AgregarAListaAsync("cofresAbiertos", cofres);
+
+        async Task AgregarAListaAsync(string campo, IEnumerable<string> valores)
         {
-            var lista = escenas?.Where(e => !string.IsNullOrEmpty(e)).Distinct().Cast<object>().ToArray();
+            var lista = valores?.Where(e => !string.IsNullOrEmpty(e)).Distinct().Cast<object>().ToArray();
             if (_doc == null || lista == null || lista.Length == 0) return;
             try
             {
-                await Tareas.ConLimite(_doc.UpdateAsync("salasDescubiertas", FieldValue.ArrayUnion(lista)));
+                await Tareas.ConLimite(_doc.UpdateAsync(campo, FieldValue.ArrayUnion(lista)));
             }
-            catch (Exception e) { Debug.LogWarning("[Sala] No se pudieron guardar las salas descubiertas: " + Tareas.Mensaje(e)); }
+            catch (Exception e) { Debug.LogWarning($"[Sala] No se pudo guardar {campo}: " + Tareas.Mensaje(e)); }
         }
 
         /// <summary>
@@ -286,6 +293,7 @@ namespace BeastInstincts.Salas
 
             var descubiertas = Datos.Lista(d, "salasDescubiertas").Where(o => o != null).Select(o => o.ToString()).ToList();
             OnDiscoveredChanged?.Invoke(descubiertas);
+            OnOpenedChestsChanged?.Invoke(Datos.Lista(d, "cofresAbiertos").Where(o => o != null).Select(o => o.ToString()).ToList());
         }
 
         public Task LeaveAsync()
@@ -319,11 +327,12 @@ namespace BeastInstincts.Salas
         public Task EndTurnAsync(int round, Vector2Int position, int roll) => Task.CompletedTask;
         public Task EndTeamTurnAsync(int round, IList<Vector2Int> cells, IList<int> rolls) => Task.CompletedTask;
         public Task AgregarDescubiertasAsync(IEnumerable<string> escenas) => Task.CompletedTask;
+        public Task AgregarCofresAsync(IEnumerable<string> cofres) => Task.CompletedTask;
         public Task SaveSharedAsync(string json) => Task.CompletedTask;
         public Task LeaveAsync() => Task.CompletedTask;
         public void Dispose() { }
 
-        void Silenciar() { _ = _clave; _ = _escena; _ = _dentro; OnStateChanged?.Invoke(null); OnDiscoveredChanged?.Invoke(null); Conectado?.Invoke(this); }
+        void Silenciar() { _ = _clave; _ = _escena; _ = _dentro; OnStateChanged?.Invoke(null); OnDiscoveredChanged?.Invoke(null); OnOpenedChestsChanged?.Invoke(null); Conectado?.Invoke(this); }
 #endif
 
         void OnDestroy()

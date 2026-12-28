@@ -9,6 +9,7 @@ namespace BeastInstincts.Salas
     /// Une el mapa de la partida (DungeonMap) con la sala de Firestore:
     ///  · Las salas que descubre este jugador se guardan en Partidas/{salaId}.salasDescubiertas.
     ///  · Las que descubre el compañero se añaden al mapa local.
+    ///  · Igual con los cofres abiertos (cofresAbiertos): las llaves son comunes a los dos.
     ///  · El mapa sabe en qué sala está el compañero.
     /// No necesita nada en la escena: se engancha solo al servicio de la sala.
     /// </summary>
@@ -32,9 +33,12 @@ namespace BeastInstincts.Salas
             _servicio = s;
             s.OnStateChanged += AlCambiarEstado;
             s.OnDiscoveredChanged += DungeonMap.MergeDiscovered;
+            s.OnOpenedChestsChanged += DungeonMap.MergeOpenedChests;
             DungeonMap.OnRoomDiscovered += AlDescubrir;
-            // Lo descubierto antes de conectar (al menos la sala en la que acabamos de entrar)
+            DungeonMap.OnChestOpened += AlAbrirCofre;
+            // Lo descubierto y abierto antes de conectar (al menos la sala en la que acabamos de entrar)
             _ = s.AgregarDescubiertasAsync(DungeonMap.Discovered.ToList());
+            _ = s.AgregarCofresAsync(DungeonMap.OpenedChests.ToList());
         }
 
         static void AlCerrar(SalaCoopMatchService s)
@@ -48,14 +52,21 @@ namespace BeastInstincts.Salas
             {
                 _servicio.OnStateChanged -= AlCambiarEstado;
                 _servicio.OnDiscoveredChanged -= DungeonMap.MergeDiscovered;
+                _servicio.OnOpenedChestsChanged -= DungeonMap.MergeOpenedChests;
             }
             DungeonMap.OnRoomDiscovered -= AlDescubrir;
+            DungeonMap.OnChestOpened -= AlAbrirCofre;
             _servicio = null;
         }
 
         static void AlDescubrir(string escena)
         {
             if (_servicio != null) _ = _servicio.AgregarDescubiertasAsync(new[] { escena });
+        }
+
+        static void AlAbrirCofre(string cofre)
+        {
+            if (_servicio != null) _ = _servicio.AgregarCofresAsync(new[] { cofre });
         }
 
         static void AlCambiarEstado(Underveil.CoopBoard.CoopMatchState estado)
