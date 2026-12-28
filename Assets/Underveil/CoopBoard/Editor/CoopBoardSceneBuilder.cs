@@ -47,6 +47,13 @@ namespace Underveil.CoopBoard.EditorTools
             new Room { scene = DungeonWorld.UpperRect, layoutAsset = "UpperRectRoomLayout.asset", map = DungeonLayout.UpperRectRoomMap, matchId = "demo-coop-lift2", mustHave = 'E', variant = "Ember" },
             new Room { scene = DungeonWorld.BossBlue, layoutAsset = "BossRoomLayout.asset", map = DungeonLayout.BossRoomMap, matchId = "demo-coop-boss-blue", boss = true, mustHave = 'K', variant = "Frost" },
             new Room { scene = DungeonWorld.BossGreen, layoutAsset = "BossRoomLayout.asset", map = DungeonLayout.BossRoomMap, matchId = "demo-coop-boss-green", boss = true, mustHave = 'K', variant = "Toxic" },
+            // Planta 4: copias de otras salas y el jefe final
+            new Room { scene = DungeonWorld.Floor4, layoutAsset = "LowerRoomLayout.asset", map = DungeonLayout.LowerRoomMap, matchId = "demo-coop-f4-lift", mustHave = 'E', variant = "Abyss" },
+            new Room { scene = DungeonWorld.Floor4Hall, layoutAsset = "RectRoomLayout.asset", map = DungeonLayout.RectRoomMap, matchId = "demo-coop-f4-hall", mustHave = 'D' },
+            new Room { scene = DungeonWorld.Floor4Vault, layoutAsset = "Floor1RoomLayout.asset", map = DungeonLayout.Floor1RoomMap, matchId = "demo-coop-f4-vault", mustHave = 'E', variant = "Frost" },
+            new Room { scene = DungeonWorld.FinalBoss, layoutAsset = "BossRoomLayout.asset", map = DungeonLayout.BossRoomMap, matchId = "demo-coop-boss-final", boss = true, mustHave = 'K' },
+            // Combate contra los enemigos de los cofres
+            new Room { scene = DungeonWorld.Ambush, layoutAsset = "BossRoomLayout.asset", map = DungeonLayout.BossRoomMap, matchId = "demo-coop-ambush", boss = true, mustHave = 'K' },
         };
 
         private static Room RoomOf(string scene) => System.Array.Find(Rooms, r => r.scene == scene);

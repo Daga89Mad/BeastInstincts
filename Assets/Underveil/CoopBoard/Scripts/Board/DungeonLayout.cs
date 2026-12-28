@@ -18,7 +18,7 @@ namespace Underveil.CoopBoard
     ///   'S' laboratorio / tienda
     ///   'D' puerta futurista (a dónde lleva: DungeonWorld)
     ///   '^' suelo de la plataforma elevada        'Z' tramo de escaleras (se cruza con Subir/Bajar)
-    ///   'Q' cofre sobre la plataforma
+    ///   'Q' cofre sobre la plataforma            'J' cofre que se abre desde una casilla contigua (los coloca DungeonPlanner)
     ///   'L' pie de las escaleras (abajo)
     ///   'M' rellano de las escaleras (arriba)
     ///   'E' ascensor cilíndrico (se elige planta desde el panel)
@@ -156,7 +156,7 @@ namespace Underveil.CoopBoard
         }
 
         public static bool IsWalkableChar(char ch) =>
-            ch != '#' && ch != '~' && ch != 'F' && ch != 'C' && ch != '_' && ch != 'P' && ch != 'K' && ch != 'Z';
+            ch != '#' && ch != '~' && ch != 'F' && ch != 'C' && ch != '_' && ch != 'P' && ch != 'K' && ch != 'Z' && ch != 'J';
 
         /// <summary>Nivel de altura de una casilla: 0 suelo, 1 plataforma elevada. El tramo 'Z' está a medias.</summary>
         public static float LevelOfChar(char ch) => ch == '^' || ch == 'M' || ch == 'Q' ? 1f : ch == 'Z' ? 0.5f : 0f;

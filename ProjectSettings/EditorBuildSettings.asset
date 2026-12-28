@@ -50,6 +50,21 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Underveil/CoopBoard/Scenes/BossGreen3D.unity
     guid: 37d0ac2ef96ab4e42b48c019711235b5
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Floor4Room3D.unity
+    guid: 3dbc64daaaec4ff296b8764a4a40cd6c
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Floor4Hall3D.unity
+    guid: 3582ce375a594cb7bf693ada9782d7cf
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Floor4Vault3D.unity
+    guid: f90788e603a84db1ba5dde8f4601b634
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/FinalBoss3D.unity
+    guid: 401f6d6d07ed44b3b79349af2d563dc0
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Ambush3D.unity
+    guid: e2fb3ab8b5c74f2ca5cb3a2096e92bbb
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

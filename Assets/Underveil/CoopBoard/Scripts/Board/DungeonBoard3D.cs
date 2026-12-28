@@ -20,6 +20,12 @@ namespace Underveil.CoopBoard
         [Tooltip("Color del cubo provisional del jefe ('K').")]
         public Color bossColor = new Color(1f, 0.1f, 0.15f);
 
+        [Tooltip("Modelo del enemigo ('K'). Lo pone DungeonMap según la mazmorra.")]
+        public EnemyModel enemyModel = EnemyModel.Cube;
+
+        /// <summary>Enemigo de la emboscada o modelo del jefe (lo pone DungeonMap; null = el cubo provisional).</summary>
+        [System.NonSerialized] public DungeonEnemy enemy;
+
         private const string BuiltName = "_Built";
         private readonly Dictionary<Vector2Int, GameObject> _hl = new Dictionary<Vector2Int, GameObject>();
         private readonly HashSet<Vector2Int> _active = new HashSet<Vector2Int>();
@@ -69,6 +75,26 @@ namespace Underveil.CoopBoard
 
         /// <summary>Raíz del jefe generado (null si el mapa no tiene 'K').</summary>
         public Transform BossRoot => transform.Find(BuiltName + "/Props/Boss");
+
+        /// <summary>Animación de ataque del enemigo de la sala, si su modelo la tiene.</summary>
+        public void PlayEnemyAttack()
+        {
+            var rig = BossRoot != null ? BossRoot.GetComponentInChildren<CreatureRig>() : null;
+            if (rig != null) rig.Attack();
+        }
+
+        private static string ChestName(Vector2Int c) => $"Chest_{c.x}_{c.y}";
+
+        /// <summary>Abre (en el dibujo) el cofre 'J' de una casilla.</summary>
+        public void ShowChestOpen(Vector2Int cell)
+        {
+            var chest = transform.Find($"{BuiltName}/Props/{ChestName(cell)}");
+            if (chest == null) return;
+            var lid = chest.Find("Lid");
+            lid.localPosition = new Vector3(0, 0.78f, -0.3f);
+            lid.localRotation = Quaternion.Euler(-70, 0, 0);
+            chest.Find("Lock").gameObject.SetActive(false);
+        }
 
         public Vector3 Center => transform.TransformPoint(new Vector3(Width * Tile * 0.5f, 0, Height * Tile * 0.5f));
         public Vector2 SizeWorld => new Vector2(Width * Tile, Height * Tile);
@@ -220,12 +246,17 @@ namespace Underveil.CoopBoard
                                 case 'X': props.Crystal(p); break;
                                 case 'T':
                                 case 'Q': props.Chest(p); break;
+                                case 'J': props.LootChest(p, ChestName(c)); break;
                                 case 'L': props.StairMarker(p, theme.neonCyan, true); break;
                                 case 'M': props.StairMarker(p, theme.neonCyan, false); break;
                                 case '^': break;
                                 case 'H': props.HealShrine(p); break;
                                 case 'S': props.AlchemyTable(p); break;
-                                case 'K': props.Boss(p, bossColor); break;
+                                case 'K':
+                                    if (enemyModel == EnemyModel.Drones) props.Drones(p, bossColor);
+                                    else if (enemyModel == EnemyModel.Creature && enemy != null) props.Creature(p, enemy, bossColor);
+                                    else props.Boss(p, bossColor);
+                                    break;
                                 case 'E': props.Elevator(p, c, layout, H); break;
                                 case 'A': props.StartMarker(p, theme.neonCyan); break;
                                 case 'B': props.StartMarker(p, theme.neonPurple); break;
