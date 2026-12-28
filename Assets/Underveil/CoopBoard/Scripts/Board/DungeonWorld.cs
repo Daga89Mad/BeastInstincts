@@ -11,7 +11,9 @@ namespace Underveil.CoopBoard
         public string name;
         public Color color;
         public string returnScene;
-        public BossInfo(string name, Color color, string returnScene) { this.name = name; this.color = color; this.returnScene = returnScene; }
+        /// <summary>Vida y daño por espada. 0 = los de un jefe normal.</summary>
+        public int maxHp, swordDamage;
+        public BossInfo(string name, Color color, string returnScene) { this.name = name; this.color = color; this.returnScene = returnScene; maxHp = swordDamage = 0; }
     }
 
     /// <summary>
@@ -40,6 +42,8 @@ namespace Underveil.CoopBoard
         public const string Floor4Hall = "Floor4Hall3D";
         public const string Floor4Vault = "Floor4Vault3D";
         public const string FinalBoss = "FinalBoss3D";
+        /// <summary>Combate contra los enemigos de un cofre. No es una sala del mapa: el cofre lo guarda DungeonMap.</summary>
+        public const string Ambush = "Ambush3D";
 
         /// <summary>Escena de la que venimos (null al arrancar el juego).</summary>
         public static string LastScene;
@@ -56,6 +60,7 @@ namespace Underveil.CoopBoard
             [BossBlue] = new BossInfo("Guardián Abisal", new Color(0.15f, 0.4f, 1f), null),
             [BossGreen] = new BossInfo("Coloso Esmeralda", new Color(0.15f, 0.95f, 0.35f), null),
             [FinalBoss] = new BossInfo("Soberano del Velo", new Color(0.65f, 0.2f, 1f), null),
+            [Ambush] = new BossInfo(null, default, null),   // lo rellena TryBoss con el enemigo de la mazmorra
         };
 
         private static readonly Dictionary<string, string> Names = new Dictionary<string, string>
@@ -73,6 +78,7 @@ namespace Underveil.CoopBoard
             [Floor4Hall] = "la antesala",
             [Floor4Vault] = "la cámara helada",
             [FinalBoss] = "la guarida del jefe final",
+            [Ambush] = "la emboscada",
         };
 
         /// <summary>Mapa de la sala con las puertas de esta partida (null si no es una sala).</summary>
@@ -91,7 +97,8 @@ namespace Underveil.CoopBoard
                 case Boss:
                 case BossBlue:
                 case BossGreen:
-                case FinalBoss: return DungeonLayout.BossRoomMap;
+                case FinalBoss:
+                case Ambush: return DungeonLayout.BossRoomMap;
                 case Rect:
                 case Floor4Hall: return DungeonLayout.RectRoomMap;
                 case Stairs: return DungeonLayout.StairsRoomMap;
@@ -114,10 +121,23 @@ namespace Underveil.CoopBoard
         {
             if (!Bosses.TryGetValue(scene ?? "", out info)) return false;
             info.returnScene = Main;
+            if (scene == Ambush)
+            {
+                var enemy = DungeonCatalog.Current.chestEnemy;
+                info.name = enemy.name;
+                info.color = enemy.color;
+                info.maxHp = enemy.maxHp;
+                info.swordDamage = enemy.swordDamage;
+                if (Application.isPlaying) info.returnScene = DungeonMap.AmbushChest.scene;
+                return true;
+            }
             if (Application.isPlaying)   // el constructor de escenas también lo usa, y ahí no hay partida
                 foreach (var target in DungeonMap.Plan.Find(scene).links.Values) info.returnScene = target;
             return true;
         }
+
+        /// <summary>Id del combate de una escena: la propia escena en los jefes y el cofre en una emboscada.</summary>
+        public static string FightId(string scene) => scene == Ambush ? DungeonMap.AmbushChest.id : scene;
 
         public static bool IsBoss(string scene) => scene != null && Bosses.ContainsKey(scene);
 
@@ -138,9 +158,13 @@ namespace Underveil.CoopBoard
             return room != null && room.links.TryGetValue(SideOf(layout, cell), out var t) ? t : null;
         }
 
-        /// <summary>Puerta de esta sala que lleva a 'otherScene' (para aparecer delante al volver).</summary>
+        /// <summary>
+        /// Puerta de esta sala que lleva a 'otherScene' (para aparecer delante al volver).
+        /// Al volver de una emboscada es la casilla del cofre.
+        /// </summary>
         public static bool DoorTo(string scene, DungeonLayout layout, string otherScene, out Vector2Int door)
         {
+            if (otherScene == Ambush) return DungeonMap.ChestCell(DungeonMap.AmbushChest, scene, layout, out door);
             foreach (var d in layout.FindAll('D'))
                 if (Target(scene, layout, d) == otherScene) { door = d; return true; }
             door = default;

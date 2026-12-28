@@ -43,7 +43,7 @@ namespace Underveil.CoopBoard
 
         private void Awake()
         {
-            _here = gameObject.scene.name;
+            _here = DungeonMap.RoomOf(gameObject.scene.name);
             _rig = FindAnyObjectByType<BoardCameraRig>();
             Build();
             DungeonMap.OnChanged += Refresh;

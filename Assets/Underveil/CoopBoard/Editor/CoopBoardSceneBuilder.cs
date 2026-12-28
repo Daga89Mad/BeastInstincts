@@ -52,6 +52,8 @@ namespace Underveil.CoopBoard.EditorTools
             new Room { scene = DungeonWorld.Floor4Hall, layoutAsset = "RectRoomLayout.asset", map = DungeonLayout.RectRoomMap, matchId = "demo-coop-f4-hall", mustHave = 'D' },
             new Room { scene = DungeonWorld.Floor4Vault, layoutAsset = "Floor1RoomLayout.asset", map = DungeonLayout.Floor1RoomMap, matchId = "demo-coop-f4-vault", mustHave = 'E', variant = "Frost" },
             new Room { scene = DungeonWorld.FinalBoss, layoutAsset = "BossRoomLayout.asset", map = DungeonLayout.BossRoomMap, matchId = "demo-coop-boss-final", boss = true, mustHave = 'K' },
+            // Combate contra los enemigos de los cofres
+            new Room { scene = DungeonWorld.Ambush, layoutAsset = "BossRoomLayout.asset", map = DungeonLayout.BossRoomMap, matchId = "demo-coop-ambush", boss = true, mustHave = 'K' },
         };
 
         private static Room RoomOf(string scene) => System.Array.Find(Rooms, r => r.scene == scene);

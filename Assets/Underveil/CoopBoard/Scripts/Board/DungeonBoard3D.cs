@@ -20,6 +20,9 @@ namespace Underveil.CoopBoard
         [Tooltip("Color del cubo provisional del jefe ('K').")]
         public Color bossColor = new Color(1f, 0.1f, 0.15f);
 
+        [Tooltip("Modelo del enemigo ('K'). En las emboscadas lo pone DungeonMap según la mazmorra.")]
+        public EnemyModel enemyModel = EnemyModel.Cube;
+
         private const string BuiltName = "_Built";
         private readonly Dictionary<Vector2Int, GameObject> _hl = new Dictionary<Vector2Int, GameObject>();
         private readonly HashSet<Vector2Int> _active = new HashSet<Vector2Int>();
@@ -239,7 +242,9 @@ namespace Underveil.CoopBoard
                                 case '^': break;
                                 case 'H': props.HealShrine(p); break;
                                 case 'S': props.AlchemyTable(p); break;
-                                case 'K': props.Boss(p, bossColor); break;
+                                case 'K':
+                                    if (enemyModel == EnemyModel.Drones) props.Drones(p, bossColor); else props.Boss(p, bossColor);
+                                    break;
                                 case 'E': props.Elevator(p, c, layout, H); break;
                                 case 'A': props.StartMarker(p, theme.neonCyan); break;
                                 case 'B': props.StartMarker(p, theme.neonPurple); break;

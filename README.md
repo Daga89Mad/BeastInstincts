@@ -21,12 +21,13 @@ Al entrar en una partida se genera un mapa nuevo con 4 plantas unidas por el asc
 (LowerRoom3D, StairsRoom3D o Floor1Room3D), una sala normal y un jefe, repartidos al azar.
 La planta 4 tiene tres salas propias
 (Floor4Room3D, Floor4Hall3D y Floor4Vault3D) y el jefe final (FinalBoss3D).
-Las 13 salas tienen que estar en Build Settings. La semilla sale del id de la sala online, así que
+Las 13 salas y Ambush3D (el combate de los cofres) tienen que estar en Build Settings. La semilla sale del id de la sala online, así que
 los dos jugadores tienen el mismo mapa. El botón **MAPA** enseña lo descubierto hasta el momento.
 
 En cada sala sin jefe hay uno o dos cofres. Cinco de ellos, en salas distintas de las plantas 1 a 3, guardan
 las llaves que hacen falta para subir a la planta 4. Los objetos que salen en los demás se definen en
-`Scripts/Map/ChestLoot.cs`. La ropa, las armas y las reliquias se guardan en `Jugadores/{uid}/Inventario`
+`Scripts/Map/ChestLoot.cs`. Algunos cofres esconden enemigos: el enemigo de cada
+mazmorra y su probabilidad están en `Scripts/Map/DungeonCatalog.cs`. La ropa, las armas y las reliquias se guardan en `Jugadores/{uid}/Inventario`
 (regla de Firestore en `Docs/Menu-Salas.md`).
 
 ## Firebase

@@ -371,6 +371,31 @@ namespace Underveil.CoopBoard
             PointLight("BossLight", p + new Vector3(0, T * 1.6f, -T * 0.6f), red, 4f, T * 3.5f, false);
         }
 
+        /// <summary>Tres drones centinela pequeños flotando. Van en un grupo "Boss", como el cubo del jefe.</summary>
+        public void Drones(Vector3 p, Color glow)
+        {
+            var g = Group("Boss", p);
+            var metal = DungeonMaterials.Lit(null, 0.8f, new Color(0.2f, 0.22f, 0.28f), 0.9f);
+            var eye = GlowMat(glow, 6f);
+            var places = new[] { new Vector3(0, 1.5f, -0.35f), new Vector3(-0.85f, 1.15f, 0.3f), new Vector3(0.85f, 1.25f, 0.35f) };
+            for (int i = 0; i < places.Length; i++)
+            {
+                var d = DungeonBoard3D.Child(g, "Drone" + i);
+                d.localPosition = places[i];
+                Prim(PrimitiveType.Sphere, "Body", d, Vector3.zero, new Vector3(0.5f, 0.38f, 0.5f), metal);
+                Prim(PrimitiveType.Sphere, "Eye", d, new Vector3(0, 0.02f, -0.2f), Vector3.one * 0.18f, eye);   // mira a los jugadores
+                Prim(PrimitiveType.Cylinder, "Ring", d, new Vector3(0, -0.04f, 0), new Vector3(0.62f, 0.015f, 0.62f), eye);
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Prim(PrimitiveType.Cube, "Arm", d, new Vector3(s * 0.36f, 0.1f, 0), new Vector3(0.28f, 0.05f, 0.07f), metal);
+                    Prim(PrimitiveType.Cylinder, "Rotor", d, new Vector3(s * 0.5f, 0.17f, 0), new Vector3(0.34f, 0.01f, 0.34f), metal);
+                }
+                var m = d.gameObject.AddComponent<PropMotion>();
+                m.bobAmplitude = 0.1f; m.bobSpeed = 2f + i * 0.35f;
+            }
+            PointLight("BossLight", p + new Vector3(0, T * 1.2f, -T * 0.6f), glow, 3f, T * 3f, false);
+        }
+
         // ───────────── escaleras ─────────────
 
         /// <summary>Tramo de escaleras en la casilla 'Z', subiendo hacia el rellano 'M' vecino.</summary>

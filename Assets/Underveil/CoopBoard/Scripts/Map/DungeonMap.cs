@@ -64,6 +64,7 @@ namespace Underveil.CoopBoard
 
         public static void SetPartnerRoom(string scene)
         {
+            if (scene == DungeonWorld.Ambush) return;   // sigue en la sala del cofre
             if (PartnerRoom == scene) return;
             PartnerRoom = scene;
             OnChanged?.Invoke();
@@ -128,6 +129,46 @@ namespace Underveil.CoopBoard
                 : $"¡Has encontrado una llave! Lleváis {Keys} de {KeysNeeded}.";
         }
 
+        // ───────────── Emboscadas ─────────────
+
+        private static PlacedChest _ambush;
+
+        /// <summary>¿Hay un enemigo escondido en este cofre, que sigue cerrado?</summary>
+        public static bool HasEnemy(string chestId) =>
+            !_opened.Contains(chestId) && Plan.chests.Exists(c => c.id == chestId && c.enemy != null);
+
+        /// <summary>Empieza el combate contra el enemigo del cofre. Devuelve la escena que hay que cargar.</summary>
+        public static string StartAmbush(string chestId)
+        {
+            _ambush = Plan.chests.Find(c => c.id == chestId);
+            return DungeonWorld.Ambush;
+        }
+
+        /// <summary>Enemigo vencido: abre el cofre y devuelve el texto. Lo llama solo quien se queda el contenido.</summary>
+        public static string WinAmbush() => OpenChest(AmbushChest.id);
+
+        /// <summary>Cofre de la emboscada actual (al dar Play directamente en la escena, el primero de la partida).</summary>
+        public static PlacedChest AmbushChest
+        {
+            get
+            {
+                var plan = Plan;   // puede empezar una partida nueva y borrar _ambush
+                return _ambush ?? plan.chests[0];
+            }
+        }
+
+        /// <summary>Casilla de un cofre, si está en esa sala.</summary>
+        public static bool ChestCell(PlacedChest chest, string scene, DungeonLayout layout, out Vector2Int cell)
+        {
+            foreach (var (c, at) in ChestsIn(scene, layout))
+                if (c == chest) { cell = at; return true; }
+            cell = default;
+            return false;
+        }
+
+        /// <summary>Sala del mapa en la que está quien juega una escena.</summary>
+        public static string RoomOf(string scene) => scene == DungeonWorld.Ambush ? AmbushChest.scene : scene;
+
         /// <summary>Añade los cofres abiertos por el compañero. No lanza OnChestOpened.</summary>
         public static void MergeOpenedChests(IEnumerable<string> chestIds)
         {
@@ -176,6 +217,7 @@ namespace Underveil.CoopBoard
             _matchKey = null;
             _discovered.Clear();
             _opened.Clear();
+            _ambush = null;
             LootBag.Clear();
             _board = null;
             PartnerRoom = null;
@@ -213,7 +255,7 @@ namespace Underveil.CoopBoard
             PrepareBoard(scene.name);
             _board = UnityEngine.Object.FindAnyObjectByType<DungeonBoard3D>();
             ShowOpenedChests();
-            if (_discovered.Add(scene.name))
+            if (_plan.Find(scene.name) != null && _discovered.Add(scene.name))
             {
                 OnRoomDiscovered?.Invoke(scene.name);
                 OnChanged?.Invoke();
@@ -231,10 +273,14 @@ namespace Underveil.CoopBoard
             // Se respeta el mapa guardado en la escena si es del tamaño de su sala (puede estar editado a mano)
             string original = DungeonWorld.BaseMapFor(scene);
             string current = board.layout.map;
-            string map = DungeonPlanner.MapWithDoors(_plan, _plan.Find(scene), DungeonLayout.SameSize(current, original) ? current : original);
+            string saved = DungeonLayout.SameSize(current, original) ? current : original;
+            var room = _plan.Find(scene);
+            string map = room != null ? DungeonPlanner.MapWithDoors(_plan, room, saved) : saved;   // la emboscada no es una sala del mapa
             // La sala del jefe final es una copia de otra: su cubo se vuelve a generar con su color
             bool recolor = DungeonWorld.TryBoss(scene, out var boss) && board.bossColor != boss.color;
-            if (map == current && !recolor) return;
+            var model = scene == DungeonWorld.Ambush ? DungeonCatalog.Current.chestEnemy.model : EnemyModel.Cube;
+            if (map == current && !recolor && board.enemyModel == model) return;
+            board.enemyModel = model;
             if (recolor) board.bossColor = boss.color;
 
             var layout = ScriptableObject.CreateInstance<DungeonLayout>();   // copia: no se toca el asset

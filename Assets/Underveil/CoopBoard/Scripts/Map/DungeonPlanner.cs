@@ -20,6 +20,8 @@ namespace Underveil.CoopBoard
         public string id, scene;
         public int index;
         public ChestItem item;
+        /// <summary>Enemigo que hay que vencer para abrirlo (null = ninguno).</summary>
+        public DungeonEnemy enemy;
     }
 
     /// <summary>Mapa completo de una partida: 3 plantas y la del jefe final, unidas por el ascensor.</summary>
@@ -46,6 +48,7 @@ namespace Underveil.CoopBoard
     ///    jefe final nunca se entra directamente desde el ascensor.
     ///  · Cofres: uno o dos en cada sala sin jefe, así que siempre hay al menos dos por planta. Las llaves están
     ///    en salas distintas de las plantas 1 a 3; el resto de cofres sortea su contenido (ChestLoot).
+    ///    Algunos esconden un enemigo, que depende de la mazmorra (DungeonCatalog).
     ///  · Las puertas de cada sala se abren solo en los lados en los que hay otra sala.
     /// </summary>
     public static class DungeonPlanner
@@ -145,6 +148,11 @@ namespace Underveil.CoopBoard
                 var inRoom = plan.chests.FindAll(c => c.scene == shuffled[k]);
                 inRoom[rng.Range(inRoom.Count)].item = ChestLoot.Key;
             }
+
+            // También los cofres con llave: si se pierde el combate se puede repetir, así que nunca se pierde una llave
+            var dungeon = DungeonCatalog.Current;
+            foreach (var chest in plan.chests)
+                if (rng.Range(100) < dungeon.chestEnemyPercent) chest.enemy = dungeon.chestEnemy;
         }
 
         /// <summary>Pega 'room' a un lado libre, elegido al azar, de una de las salas ya colocadas en la planta.</summary>
