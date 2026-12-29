@@ -138,8 +138,8 @@ namespace Underveil.CoopBoard
     }
 
     /// <summary>
-    /// Esqueleto de Mixamo en reposo (brazos en cruz): giro inverso de cada hueso y hacia dónde apunta. No se lee del
-    /// FBX porque Unity lo importa en la postura del primer fotograma de la animación.
+    /// Esqueleto de Mixamo en reposo (brazos en cruz): giro inverso de cada hueso y hacia dónde apunta. Son constantes porque
+    /// los archivos de animación (CreatureClip) no traen la postura de reposo.
     /// </summary>
     internal static class MixamoRest
     {
