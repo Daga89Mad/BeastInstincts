@@ -43,7 +43,7 @@ namespace Underveil.CoopBoard.Combat
 
         private void LateUpdate()
         {
-            var p = cam.ViewportToWorldPoint(new Vector3(viewport.x, viewport.y, distance));
+            var p = cam.ViewportToWorldPoint(new Vector3(viewport.x, viewport.y, BoardCameraRig.HudDistance(cam, distance)));
             transform.SetPositionAndRotation(p, cam.transform.rotation);
         }
 

@@ -56,7 +56,7 @@ namespace Underveil.CoopBoard
         private void LateUpdate()
         {
             // Se recoloca siempre en la esquina (por si cambia la resolución / orientación)
-            var p = cam.ViewportToWorldPoint(new Vector3(viewport.x, viewport.y, distance));
+            var p = cam.ViewportToWorldPoint(new Vector3(viewport.x, viewport.y, BoardCameraRig.HudDistance(cam, distance)));
             transform.SetPositionAndRotation(p, cam.transform.rotation);
 
             if (_interactable && !IsRolling)

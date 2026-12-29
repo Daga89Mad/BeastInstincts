@@ -27,6 +27,21 @@ namespace Underveil.CoopBoard
 
         public Camera Cam { get; private set; }
 
+        // Salas de jefe: vista baja y en diagonal, con los combatientes a la izquierda del menú de acciones
+        private const float BossPitch = 26f, BossYaw = 12f, BossDistance = 11.2f, BossFov = 50f, BossMaxFov = 70f;
+        private const float BossHalfWidth = 0.98f;   // tangente de medio ángulo horizontal que tiene que caber siempre
+        private static readonly Vector3 BossFocus = new Vector3(1.7f, 0, 0.9f);   // desde el centro del tablero
+        private bool _bossView;
+
+        private Vector3 Home => _bossView ? board.transform.TransformPoint(board.transform.InverseTransformPoint(board.Center) + BossFocus) : board.Center;
+
+        /// <summary>
+        /// Distancia a la que colgar de la cámara algo (los dados) colocado para la vista normal, de 38 grados, para que
+        /// se vea del mismo tamaño con otro ángulo de visión y no se hunda en el suelo.
+        /// </summary>
+        public static float HudDistance(Camera cam, float distance) =>
+            distance * Mathf.Tan(19f * Mathf.Deg2Rad) / Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+
         private Vector3 _focus, _focusTarget;
         private float _zoom = 1f, _zoomTarget = 1f;
         private float _fitDistance = 20f;
@@ -55,7 +70,10 @@ namespace Underveil.CoopBoard
             if (_init) return;
             _init = true;
             if (Cam == null) Cam = GetComponent<Camera>();
-            _focus = _focusTarget = board.Center;
+            string scene = gameObject.scene.name;
+            _bossView = DungeonWorld.IsBoss(scene) && scene != DungeonWorld.Ambush;
+            if (_bossView) { pitch = BossPitch; yaw = BossYaw; }
+            _focus = _focusTarget = Home;
             _fitDistance = FitDistance();
             _lastAspect = Cam.aspect;
             Apply(true);
@@ -64,6 +82,12 @@ namespace Underveil.CoopBoard
         /// <summary>Distancia para que todo el tablero quepa en pantalla.</summary>
         private float FitDistance()
         {
+            if (_bossView)
+            {
+                float half = Mathf.Max(Mathf.Tan(BossFov * 0.5f * Mathf.Deg2Rad), BossHalfWidth / Cam.aspect);
+                Cam.fieldOfView = Mathf.Min(2f * Mathf.Atan(half) * Mathf.Rad2Deg, BossMaxFov);
+                return BossDistance;
+            }
             var size = board.SizeWorld;
             float vFov = Cam.fieldOfView * Mathf.Deg2Rad;
             float hFov = 2f * Mathf.Atan(Mathf.Tan(vFov / 2f) * Cam.aspect);
@@ -80,7 +104,7 @@ namespace Underveil.CoopBoard
             if (zoom > 0) _zoomTarget = Mathf.Clamp(zoom, minZoom, maxZoom);
         }
 
-        public void ShowWholeBoard() { EnsureInit(); _focusTarget = board.Center; _zoomTarget = 1f; }
+        public void ShowWholeBoard() { EnsureInit(); _focusTarget = Home; _zoomTarget = 1f; }
 
         /// <summary>True durante un frame cuando el jugador toca (sin arrastrar) fuera de la UI.</summary>
         public bool TryGetTap(out Vector2 screen) { screen = _tapPos; return _tapThisFrame; }
@@ -197,7 +221,7 @@ namespace Underveil.CoopBoard
         {
             var ray = Cam.ScreenPointToRay(screen);
             var plane = new Plane(Vector3.up, board.transform.position);
-            return plane.Raycast(ray, out float d) ? ray.GetPoint(d) : _focus;
+            return plane.Raycast(ray, out float d) ? ray.GetPoint(Mathf.Min(d, _fitDistance * 2f)) : _focus;   // con tope: cerca del horizonte se iría lejísimos
         }
 
         private Vector3 ClampFocus(Vector3 f)

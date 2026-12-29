@@ -41,7 +41,8 @@ namespace Underveil.CoopBoard
         private Transform _visual;
         private TextMeshPro _label;
         private Coroutine _move;
-        private bool _toGround;
+        private int _toGround;        // fotogramas que faltan por medir
+        private const int GroundFrames = 20;
         private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
         private void Awake()
@@ -100,7 +101,8 @@ namespace Underveil.CoopBoard
             _anim.applyRootMotion = false;
             if (controller != null) _anim.runtimeAnimatorController = controller;
             _anim.Rebind();
-            _toGround = true;
+            _anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;   // si no, hasta que se ve por primera vez no mueve los huesos
+            _toGround = GroundFrames;
         }
 
         /// <summary>
@@ -111,6 +113,7 @@ namespace Underveil.CoopBoard
         {
             var model = _preview.ModelInstance;
             if (model == null) return;
+            if (_toGround == GroundFrames) _anim.Update(0f);
             float min = float.MaxValue;
             var mesh = new Mesh();
             foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>())
@@ -121,7 +124,8 @@ namespace Underveil.CoopBoard
                 foreach (var v in mesh.vertices) min = Mathf.Min(min, toWorld.MultiplyPoint3x4(v).y);
             }
             Destroy(mesh);
-            if (min < float.MaxValue) model.transform.position += Vector3.up * (_visual.position.y - min);
+            if (min == float.MaxValue) Debug.LogWarning($"[CoopBoard] No se ha podido medir {model.name} para apoyarlo en el suelo.");
+            else model.transform.position += Vector3.up * (_visual.position.y - min);
         }
 
         /// <summary>Apariencia aleatoria (para el compañero simulado de la demo).</summary>
@@ -237,7 +241,12 @@ namespace Underveil.CoopBoard
 
         private void LateUpdate()
         {
-            if (_toGround) { _toGround = false; PutOnGround(); }   // aquí la animación ya ha movido los huesos
+            // Aquí la animación ya ha movido los huesos. Se mide al aparecer y otra vez poco después, ya en reposo.
+            if (_toGround > 0 && !IsMoving)
+            {
+                if (_toGround == GroundFrames || _toGround == 1) PutOnGround();
+                _toGround--;
+            }
             var cam = Camera.main;
             if (_label != null && cam != null) _label.transform.rotation = cam.transform.rotation;   // siempre mirando a cámara
         }
