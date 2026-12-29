@@ -401,11 +401,14 @@ namespace Underveil.CoopBoard
         {
             var g = Group("Boss", p);
             var rig = CreatureRig.Create(g, enemy.folder, enemy.animations, enemy.fightHeight);
-            if (rig != null)
+            if (rig == null)   // sin modelo, el cubo provisional: que el enemigo se vea siempre
             {
-                rig.transform.localRotation = Quaternion.Euler(0, 180f, 0);
-                rig.Tint(Color.Lerp(Color.white, color, 0.35f));   // los jefes de planta comparten modelo: se distinguen por el color
+                Object.DestroyImmediate(g.gameObject);
+                Boss(p, color);
+                return;
             }
+            rig.transform.localRotation = Quaternion.Euler(0, 180f, 0);
+            rig.Tint(Color.Lerp(Color.white, color, 0.35f));   // los jefes de planta comparten modelo: se distinguen por el color
             PointLight("BossLight", p + new Vector3(0, T * 1.4f, -T * 0.8f), color, 3f, T * 3f, false);
         }
 

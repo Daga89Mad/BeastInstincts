@@ -62,9 +62,15 @@ namespace Underveil.CoopBoard
             var idle = Resources.Load<GameObject>(animations + "/Reposo");
             var idleClip = Clip(animations + "/Reposo");
             var attackClip = Clip(animations + "/Ataque");
-            if (body == null || model == null || idle == null || idleClip == null || attackClip == null)
+            var missing = new List<string>();
+            if (body == null) missing.Add($"las articulaciones de '{folder}' en CreatureBody");
+            if (model == null) missing.Add($"el modelo Resources/{folder}/Modelo");
+            if (idle == null) missing.Add($"el esqueleto de Resources/{animations}/Reposo");
+            if (idleClip == null) missing.Add($"la animación de Resources/{animations}/Reposo");
+            if (attackClip == null) missing.Add($"la animación de Resources/{animations}/Ataque");
+            if (missing.Count > 0)
             {
-                Debug.LogError($"[Criaturas] Faltan archivos en Resources/{folder} o Resources/{animations}, o sus articulaciones en CreatureBody.");
+                Debug.LogError("[Criaturas] No se ha podido cargar " + string.Join(", ", missing) + ".");
                 return null;
             }
 

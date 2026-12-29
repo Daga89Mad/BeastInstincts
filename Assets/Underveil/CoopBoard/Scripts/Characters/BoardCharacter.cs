@@ -41,6 +41,7 @@ namespace Underveil.CoopBoard
         private Transform _visual;
         private TextMeshPro _label;
         private Coroutine _move;
+        private bool _toGround;
         private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
         private void Awake()
@@ -99,6 +100,28 @@ namespace Underveil.CoopBoard
             _anim.applyRootMotion = false;
             if (controller != null) _anim.runtimeAnimatorController = controller;
             _anim.Rebind();
+            _toGround = true;
+        }
+
+        /// <summary>
+        /// CharacterPreview apoya el modelo con su pose de partida, pero la animación Humanoid vuelve a colocar la cadera
+        /// y lo deja flotando o hundido. Se mide la malla ya animada y se baja (o sube) hasta el suelo.
+        /// </summary>
+        private void PutOnGround()
+        {
+            var model = _preview.ModelInstance;
+            if (model == null) return;
+            float min = float.MaxValue;
+            var mesh = new Mesh();
+            foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (!r.enabled || r.sharedMesh == null) continue;
+                r.BakeMesh(mesh, true);
+                var toWorld = r.transform.localToWorldMatrix;
+                foreach (var v in mesh.vertices) min = Mathf.Min(min, toWorld.MultiplyPoint3x4(v).y);
+            }
+            Destroy(mesh);
+            if (min < float.MaxValue) model.transform.position += Vector3.up * (_visual.position.y - min);
         }
 
         /// <summary>Apariencia aleatoria (para el compañero simulado de la demo).</summary>
@@ -214,6 +237,7 @@ namespace Underveil.CoopBoard
 
         private void LateUpdate()
         {
+            if (_toGround) { _toGround = false; PutOnGround(); }   // aquí la animación ya ha movido los huesos
             var cam = Camera.main;
             if (_label != null && cam != null) _label.transform.rotation = cam.transform.rotation;   // siempre mirando a cámara
         }
