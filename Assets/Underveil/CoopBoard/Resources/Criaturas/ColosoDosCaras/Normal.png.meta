@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: c9a05e1353c848bd881675a6f4739478
+guid: f7762781af7a4ab295fd3fbc21d4da85
 TextureImporter:
   internalIDToNameTable: []
   externalObjects: {}
@@ -54,7 +54,7 @@ TextureImporter:
   alphaUsage: 1
   alphaIsTransparency: 0
   spriteTessellationDetail: -1
-  textureType: 0
+  textureType: 1
   textureShape: 1
   singleChannelComponent: 0
   flipbookRows: 1

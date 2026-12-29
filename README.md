@@ -36,8 +36,8 @@ cada ronda a partir de la semilla, así que no hay que sincronizarlas: solo las 
 `DungeonCreatures.Resolve`, que las mueve una casilla y avisa si alguna ha encontrado al jugador (misma casilla o contigua,
 no en diagonal); el combate es en Ambush3D. Su modelo no traía esqueleto: `CreatureRig` se lo pone al cargarlo. Los archivos
 están en `Assets/Underveil/CoopBoard/Resources/Criaturas/`. Los jefes de las plantas 1 a 3 usan
-el modelo del Titán (`floorBoss` en `DungeonCatalog`), teñido con el color de cada jefe y con las mismas animaciones; el jefe
-final sigue siendo un cubo hasta que se rellene `finalBoss`. Las articulaciones de cada modelo están en `CreatureBody`.
+el Coloso de dos caras (`floorBoss` en `DungeonCatalog`) y el jefe final, el Archidemonio espinal (`finalBoss`), teñidos con el
+color de cada jefe y con las mismas animaciones. Las articulaciones de cada modelo están en `CreatureBody`.
 
 ## Firebase
 El modo online usa Firebase Auth + Firestore tras el símbolo `FIREBASE_COOP`
