@@ -1,7 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Animations;
-using UnityEngine.Playables;
 
 namespace Underveil.CoopBoard
 {
@@ -10,39 +8,36 @@ namespace Underveil.CoopBoard
     ///   Modelo.fbx   malla sin esqueleto (Meshy), de pie y con los brazos caídos
     ///   {último nombre de la carpeta}.mat
     /// y de los de la carpeta de animaciones, que pueden compartir varios modelos:
-    ///   Reposo.fbx   animación de Mixamo (solo esqueleto)
-    ///   Ataque.fbx   animación de Mixamo (solo esqueleto)
+    ///   Reposo.bytes   animación de Mixamo (ver CreatureClip)
+    ///   Ataque.bytes   animación de Mixamo (ver CreatureClip)
     ///
     /// Como la malla no trae huesos, se le pone aquí un esqueleto con las articulaciones de CreatureBody y se reparte
-    /// cada vértice entre los huesos más cercanos. Un esqueleto de Mixamo invisible reproduce la animación y sus
-    /// giros se pasan al de la malla en LateUpdate. Al andar, las piernas se mueven por código (no hay animación de andar).
+    /// cada vértice entre los huesos más cercanos. Los giros de la animación se pasan
+    /// a esos huesos en LateUpdate. Al andar, las piernas se mueven por código (no hay animación de andar).
     /// </summary>
     public class CreatureRig : MonoBehaviour
     {
         private static readonly Dictionary<string, (Mesh mesh, Material mat)> Shared = new Dictionary<string, (Mesh mesh, Material mat)>();
 
         private CreatureBody _body;
-        private Transform[] _bones, _source;
+        private Transform[] _bones;
+        private int[] _idleBone, _attackBone;   // cada articulación dentro de cada animación
         private Quaternion[] _delta, _toBind;   // _toBind: del reposo de Mixamo a la postura de la malla
-        private Transform _sourceRoot;
         private int[] _parent;
         private float _hipsScale;
 
-        private PlayableGraph _graph;
-        private AnimationMixerPlayable _mixer;
-        private AnimationClipPlayable _idle, _attack;
-        private float _idleLength, _attackLength;
-        private double _idleTime;
+        private CreatureClip _idle, _attack;
+        private float _idleTime;
         private float _attackTime = -1f, _attackWeight, _walk, _phase;
 
         /// <summary>true mientras camina de una casilla a otra.</summary>
         public bool Walking { get; set; }
 
         /// <summary>Lo que dura la animación de ataque.</summary>
-        public float AttackLength => _attackLength;
+        public float AttackLength => _attack.Length;
 
         /// <summary>Reproduce una vez el ataque y vuelve al reposo.</summary>
-        public void Attack() { if (_attackLength > 0f) _attackTime = 0f; }
+        public void Attack() { _attackTime = 0f; }
 
         /// <summary>Tiñe el modelo sin tocar su material.</summary>
         public void Tint(Color color)
@@ -59,15 +54,13 @@ namespace Underveil.CoopBoard
         {
             var body = CreatureBody.For(folder);
             var model = Resources.Load<GameObject>(folder + "/Modelo");
-            var idle = Resources.Load<GameObject>(animations + "/Reposo");
-            var idleClip = Clip(animations + "/Reposo");
-            var attackClip = Clip(animations + "/Ataque");
+            var idle = CreatureClip.Load(animations + "/Reposo");
+            var attack = CreatureClip.Load(animations + "/Ataque");
             var missing = new List<string>();
             if (body == null) missing.Add($"las articulaciones de '{folder}' en CreatureBody");
             if (model == null) missing.Add($"el modelo Resources/{folder}/Modelo");
-            if (idle == null) missing.Add($"el esqueleto de Resources/{animations}/Reposo");
-            if (idleClip == null) missing.Add($"la animación de Resources/{animations}/Reposo");
-            if (attackClip == null) missing.Add($"la animación de Resources/{animations}/Ataque");
+            if (idle == null) missing.Add($"la animación Resources/{animations}/Reposo");
+            if (attack == null) missing.Add($"la animación Resources/{animations}/Ataque");
             if (missing.Count > 0)
             {
                 Debug.LogError("[Criaturas] No se ha podido cargar " + string.Join(", ", missing) + ".");
@@ -79,28 +72,18 @@ namespace Underveil.CoopBoard
             go.transform.localScale = Vector3.one * (height / body.height);
             var rig = go.AddComponent<CreatureRig>();
             rig._body = body;
-            if (!rig.Build(folder, model, idle, idleClip, attackClip)) { Destroy(go); return null; }
+            if (!rig.Build(folder, model, idle, attack)) { DestroyImmediate(go); return null; }
             return rig;
         }
 
-        private static AnimationClip Clip(string path)
+        private bool Build(string folder, GameObject model, CreatureClip idle, CreatureClip attack)
         {
-            var clips = Resources.LoadAll<AnimationClip>(path);
-            return clips.Length > 0 ? clips[0] : null;
-        }
-
-        private bool Build(string folder, GameObject model, GameObject skeleton, AnimationClip idleClip, AnimationClip attackClip)
-        {
-            _sourceRoot = new GameObject("Animation").transform;
-            _sourceRoot.SetParent(transform, false);
-            var skel = Instantiate(skeleton, _sourceRoot);
-            var byName = new Dictionary<string, Transform>();
-            foreach (var t in skel.GetComponentsInChildren<Transform>())
-                byName[t.name.Substring(t.name.LastIndexOf(':') + 1)] = t;
-
+            _idle = idle;
+            _attack = attack;
             var joints = _body.joints;
             int n = joints.Count;
-            _source = new Transform[n];
+            _idleBone = new int[n];
+            _attackBone = new int[n];
             _bones = new Transform[n];
             _delta = new Quaternion[n];
             _toBind = new Quaternion[n];
@@ -109,9 +92,11 @@ namespace Underveil.CoopBoard
             {
                 _parent[i] = _body.Index(joints[i].parent);
                 if (joints[i].sway > 0f) continue;   // no está en la animación
-                if (!byName.TryGetValue(joints[i].name, out _source[i]))
+                _idleBone[i] = idle.Bone(joints[i].name);
+                _attackBone[i] = attack.Bone(joints[i].name);
+                if (_idleBone[i] < 0 || _attackBone[i] < 0)
                 {
-                    Debug.LogError($"[Criaturas] La animación de {folder} no tiene el hueso {joints[i].name}.");
+                    Debug.LogError($"[Criaturas] Las animaciones de {folder} no tienen el hueso {joints[i].name}.");
                     return false;
                 }
                 _toBind[i] = MixamoRest.ToBind(joints[i]);
@@ -140,56 +125,26 @@ namespace Underveil.CoopBoard
             smr.quality = SkinQuality.Bone4;   // en móvil la calidad general usa 2 huesos por vértice
             smr.localBounds = new Bounds(new Vector3(0, 1f, 0), Vector3.one * 5f);
 
-            var anim = skel.GetComponent<Animator>();
-            if (anim == null) anim = skel.AddComponent<Animator>();
-            anim.applyRootMotion = false;
-            anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;   // el esqueleto no tiene nada que se vea
-            _graph = PlayableGraph.Create("Criatura");
-            _graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
-            _mixer = AnimationMixerPlayable.Create(_graph, 2);
-            _idle = AnimationClipPlayable.Create(_graph, idleClip);
-            _attack = AnimationClipPlayable.Create(_graph, attackClip);
-            _graph.Connect(_idle, 0, _mixer, 0);
-            _graph.Connect(_attack, 0, _mixer, 1);
-            _idle.SetSpeed(0);      // el tiempo se pone a mano
-            _attack.SetSpeed(0);
-            AnimationPlayableOutput.Create(_graph, "Animación", anim).SetSourcePlayable(_mixer);
-            _idleLength = idleClip.length;
-            _attackLength = attackClip.length;
-            _idleTime = Random.value * _idleLength;   // que no vayan todas a la vez
-            SetPlayables();
-            _graph.Play();
+            _idleTime = Random.value * idle.Length;   // que no vayan todas a la vez
             return true;
         }
-
-        private Vector3 SourcePos(Transform t) => _sourceRoot.InverseTransformPoint(t.position);
-        private Quaternion SourceRot(Transform t) => Quaternion.Inverse(_sourceRoot.rotation) * t.rotation;
 
         // ───────────── Animación ─────────────
 
         private void Update()
         {
-            if (!_graph.IsValid()) return;
+            if (_bones == null) return;
             float dt = Time.deltaTime;
             _walk = Mathf.MoveTowards(_walk, Walking ? 1f : 0f, dt * 6f);
             if (Walking) _phase += dt * 7.5f;
-            else _idleTime = (_idleTime + dt) % _idleLength;
+            else _idleTime = (_idleTime + dt) % _idle.Length;
             if (_attackTime >= 0f)
             {
                 _attackTime += dt;
-                if (_attackTime >= _attackLength) _attackTime = -1f;
+                if (_attackTime >= _attack.Length) _attackTime = -1f;
             }
-            bool attacking = _attackTime >= 0f && _attackTime < _attackLength - 0.25f;
+            bool attacking = _attackTime >= 0f && _attackTime < _attack.Length - 0.25f;
             _attackWeight = Mathf.MoveTowards(_attackWeight, attacking ? 1f : 0f, dt * 5f);
-            SetPlayables();
-        }
-
-        private void SetPlayables()
-        {
-            _idle.SetTime(_idleTime);
-            if (_attackTime >= 0f) _attack.SetTime(_attackTime);
-            _mixer.SetInputWeight(0, 1f - _attackWeight);
-            _mixer.SetInputWeight(1, _attackWeight);
         }
 
         private void LateUpdate()
@@ -197,14 +152,21 @@ namespace Underveil.CoopBoard
             if (_bones == null) return;
             var joints = _body.joints;
             int n = _bones.Length;
+            float attackTime = _attackTime >= 0f ? _attackTime : _attack.Length;   // al acabar se queda en el final mientras vuelve al reposo
             for (int i = 0; i < n; i++)
             {
                 if (joints[i].sway > 0f) _delta[i] = _delta[_parent[i]] * Sway(joints[i].sway, i);
-                else _delta[i] = SourceRot(_source[i]) * _toBind[i];
+                else
+                {
+                    var turn = _idle.Rotation(_idleBone[i], _idleTime);
+                    if (_attackWeight > 0f) turn = Quaternion.Slerp(turn, _attack.Rotation(_attackBone[i], attackTime), _attackWeight);
+                    _delta[i] = turn * _toBind[i];
+                }
                 if (_walk > 0f && joints[i].sway == 0f) _delta[i] = Quaternion.Slerp(_delta[i], WalkPose(joints[i].name), _walk);
                 _bones[i].localRotation = _delta[i];
             }
-            var hips = joints[0].pos + (SourcePos(_source[0]) - MixamoRest.Hips) * _hipsScale;
+            var source = Vector3.Lerp(_idle.Hips(_idleTime), _attack.Hips(attackTime), _attackWeight);
+            var hips = joints[0].pos + (source - MixamoRest.Hips) * _hipsScale;
             _bones[0].localPosition = Vector3.Lerp(hips, joints[0].pos, _walk);
             for (int i = 1; i < n; i++)
             {
@@ -248,11 +210,6 @@ namespace Underveil.CoopBoard
                 case "Head": return Quaternion.Euler(2f, 0, 0);
                 default: return Quaternion.Euler(18f, 0, 0);    // Spine1, Spine2
             }
-        }
-
-        private void OnDestroy()
-        {
-            if (_graph.IsValid()) _graph.Destroy();
         }
 
         // ───────────── Malla con huesos ─────────────
