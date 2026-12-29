@@ -101,12 +101,13 @@ namespace Underveil.CoopBoard
             _parent = new int[n];
             for (int i = 0; i < n; i++)
             {
+                _parent[i] = _body.Index(joints[i].parent);
+                if (joints[i].sway > 0f) continue;   // no está en la animación
                 if (!byName.TryGetValue(joints[i].name, out _source[i]))
                 {
                     Debug.LogError($"[Criaturas] La animación de {folder} no tiene el hueso {joints[i].name}.");
                     return false;
                 }
-                _parent[i] = _body.Index(joints[i].parent);
                 _toBind[i] = MixamoRest.ToBind(joints[i]);
             }
 
@@ -192,8 +193,9 @@ namespace Underveil.CoopBoard
             int n = _bones.Length;
             for (int i = 0; i < n; i++)
             {
-                _delta[i] = SourceRot(_source[i]) * _toBind[i];
-                if (_walk > 0f) _delta[i] = Quaternion.Slerp(_delta[i], WalkPose(joints[i].name), _walk);
+                if (joints[i].sway > 0f) _delta[i] = _delta[_parent[i]] * Sway(joints[i].sway, i);
+                else _delta[i] = SourceRot(_source[i]) * _toBind[i];
+                if (_walk > 0f && joints[i].sway == 0f) _delta[i] = Quaternion.Slerp(_delta[i], WalkPose(joints[i].name), _walk);
                 _bones[i].localRotation = _delta[i];
             }
             var hips = joints[0].pos + (SourcePos(_source[0]) - MixamoRest.Hips) * _hipsScale;
@@ -209,6 +211,14 @@ namespace Underveil.CoopBoard
             int l = _body.Index("LeftFoot"), r = _body.Index("RightFoot");
             float gap = Mathf.Min(_bones[l].localPosition.y, _bones[r].localPosition.y) - joints[l].pos.y;
             for (int i = 0; i < n; i++) _bones[i].localPosition += Vector3.down * (gap * _walk);
+        }
+
+        /// <summary>Ondeo de un tentáculo. Cada tramo va con otro ritmo, y al atacar se agitan más.</summary>
+        private Quaternion Sway(float degrees, int bone)
+        {
+            float t = Time.time * 1.6f + bone * 1.3f;
+            degrees *= 1f + _attackWeight;
+            return Quaternion.Euler(Mathf.Sin(t) * degrees, Mathf.Sin(t * 0.7f + 1f) * degrees, Mathf.Cos(t * 0.9f) * degrees);
         }
 
         /// <summary>Paso encorvado: giro de cada hueso respecto a la postura de la malla.</summary>

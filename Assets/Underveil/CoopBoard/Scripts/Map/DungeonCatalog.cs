@@ -63,10 +63,14 @@ namespace Underveil.CoopBoard
             },
             floorBoss = new DungeonEnemy
             {
-                id = "titan_quebrantahuesos", name = "Titán quebrantahuesos", model = EnemyModel.Creature,
-                folder = "Criaturas/TitanQuebrantahuesos", animations = "Criaturas/EspectroOseo", fightHeight = 3.6f,
+                id = "coloso_dos_caras", name = "Coloso de dos caras", model = EnemyModel.Creature,
+                folder = "Criaturas/ColosoDosCaras", animations = "Criaturas/EspectroOseo", fightHeight = 3.6f,
             },
-            finalBoss = null,   // de momento, el cubo
+            finalBoss = new DungeonEnemy
+            {
+                id = "archidemonio_espinal", name = "Archidemonio espinal", model = EnemyModel.Creature,
+                folder = "Criaturas/ArchidemonioEspinal", animations = "Criaturas/EspectroOseo", fightHeight = 4.4f,
+            },
         };
 
         /// <summary>Mazmorra de la partida. Los dos jugadores tienen que tener la misma.</summary>
