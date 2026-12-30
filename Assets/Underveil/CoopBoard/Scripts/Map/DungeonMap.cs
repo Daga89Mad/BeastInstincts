@@ -349,7 +349,7 @@ namespace Underveil.CoopBoard
                       : room.floor == DungeonPlanner.FinalFloor ? DungeonCatalog.Current.finalBoss : DungeonCatalog.Current.floorBoss;
             var model = enemy != null ? enemy.model : EnemyModel.Cube;
             board.enemy = enemy;
-            if (map == current && !recolor && board.enemyModel == model) return;
+            if (map == current && !recolor && board.enemyModel == model) { board.EnsureBuilt(); return; }
             board.enemyModel = model;
             if (recolor) board.bossColor = boss.color;
 
