@@ -165,7 +165,7 @@ namespace Underveil.CoopBoard.EditorTools
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 200f;
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = theme.fogColor;
+            cam.backgroundColor = new Color(0.012f, 0.016f, 0.02f);
             var camData = cam.GetUniversalAdditionalCameraData();
             camData.renderPostProcessing = true;
             camData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;

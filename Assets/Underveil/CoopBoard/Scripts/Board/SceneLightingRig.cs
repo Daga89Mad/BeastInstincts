@@ -11,26 +11,26 @@ namespace Underveil.CoopBoard
     public class SceneLightingRig : MonoBehaviour
     {
         [Header("Luz ambiente (cielo / horizonte / suelo)")]
-        public Color skyColor = new Color(0.62f, 0.58f, 0.85f);
-        public Color equatorColor = new Color(0.5f, 0.44f, 0.6f);
-        public Color groundColor = new Color(0.28f, 0.24f, 0.32f);
-        [Range(0, 3)] public float ambientIntensity = 1.25f;
+        public Color skyColor = new Color(0.42f, 0.5f, 0.58f);
+        public Color equatorColor = new Color(0.27f, 0.32f, 0.37f);
+        public Color groundColor = new Color(0.13f, 0.15f, 0.16f);
+        [Range(0, 3)] public float ambientIntensity = 0.8f;
 
         [Header("Luz principal")]
         public Light mainLight;
-        public Color mainColor = new Color(0.92f, 0.88f, 1f);
-        [Range(0, 4)] public float mainIntensity = 1.35f;
+        public Color mainColor = new Color(0.78f, 0.9f, 1f);
+        [Range(0, 4)] public float mainIntensity = 0.75f;
         public Vector3 mainRotation = new Vector3(55f, -30f, 0f);
 
         [Header("Luz de relleno (sin sombras)")]
         public Light fillLight;
-        public Color fillColor = new Color(0.55f, 0.6f, 1f);
-        [Range(0, 3)] public float fillIntensity = 0.55f;
+        public Color fillColor = new Color(0.45f, 0.62f, 0.75f);
+        [Range(0, 3)] public float fillIntensity = 0.3f;
 
         [Header("Niebla")]
         public bool fog = true;
-        public Color fogColor = new Color(0.07f, 0.05f, 0.12f);
-        [Range(0, 0.05f)] public float fogDensity = 0.004f;
+        public Color fogColor = new Color(0.02f, 0.028f, 0.034f);
+        [Range(0, 0.05f)] public float fogDensity = 0.008f;
 
         private void OnEnable() => Apply();
         private void OnValidate() => Apply();

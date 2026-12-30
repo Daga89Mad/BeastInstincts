@@ -4,11 +4,10 @@ using UnityEngine;
 namespace Underveil.CoopBoard
 {
     /// <summary>
-    /// Tablero 3D de la mazmorra: genera suelo, muros, canales de agua, puentes, antorchas,
-    /// braseros, círculo rúnico, cristal, cofres, puertas futuristas y jefe a partir del DungeonLayout.
+    /// Tablero 3D de la mazmorra, un laboratorio abandonado: genera suelo, muros, canales de residuo, puentes, tubos de luz,
+    /// balizas, tanques, plataforma holográfica, cristal, cofres, puertas y jefe a partir del DungeonLayout.
     /// Casilla (x,y) → mundo (x+0.5, 0, y+0.5) * tileSize. La parte superior del suelo está en y = 0.
-    /// El constructor de escena lo genera en el editor (queda guardado en la escena);
-    /// si se abre vacío, se genera al arrancar.
+    /// No se guarda en la escena: se genera al arrancar, y en el editor se ve como vista previa (DungeonBoardPreview).
     /// </summary>
     public class DungeonBoard3D : MonoBehaviour
     {
@@ -41,8 +40,17 @@ namespace Underveil.CoopBoard
             if (theme == null) theme = ScriptableObject.CreateInstance<DungeonTheme>();
             layout.Parse();
             theme.EnsureRuntimeMaterials();
+            // En las salas de la partida lo genera DungeonMap, justo después, ya con sus puertas y su enemigo
+            if (!DungeonWorld.IsRoom(gameObject.scene.name)) EnsureBuilt();
+        }
+
+        private void Start() => EnsureBuilt();
+
+        /// <summary>Genera el tablero si todavía no está.</summary>
+        public void EnsureBuilt()
+        {
             if (transform.Find(BuiltName) == null) Build();
-            CacheHighlights();
+            if (_hl.Count == 0) CacheHighlights();
         }
 
         // ─────────────────────────── Coordenadas ───────────────────────────
@@ -162,25 +170,37 @@ namespace Underveil.CoopBoard
             theme.EnsureRuntimeMaterials();
             Build();
             CacheHighlights();
+            if (Application.isPlaying) return;
+            foreach (var t in transform.Find(BuiltName).GetComponentsInChildren<Transform>(true))   // solo vista previa
+                t.gameObject.hideFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
         }
 
         private void Build()
         {
             var rnd = new System.Random(decorationSeed);
             var root = Child(transform, BuiltName);
-            var floorRoot = Child(root, "Floor");
-            var wallRoot = Child(root, "Walls");
+            var labRoot = Child(root, "Lab");
             var propRoot = Child(root, "Props");
             var lightRoot = Child(root, "Lights");
             var hlRoot = Child(root, "Highlights");
-            var props = new DungeonProps(theme, propRoot, lightRoot, rnd);
+
+            // Colores: los del tema de la sala; en las de jefe, los tanques van con el jefe
+            string scene = gameObject.scene.name;
+            bool bossRoom = layout.map.Contains("K");
+            Color main = theme.neonCyan, accent = theme.torchColor, toxic = theme.neonGreen;
+            if (scene == DungeonWorld.FinalBoss) { main = new Color(0.62f, 0.34f, 1f); accent = new Color(1f, 0.16f, 0.12f); toxic = new Color(1f, 0.12f, 0.25f); }
+            else if (scene == DungeonWorld.BossBlue || scene == DungeonWorld.BossGreen) toxic = bossColor;
+            var lab = new LabMaterials(theme, main, accent, toxic);
+            var mesh = new LabMesh(Tile * 2f);
+            mesh.NoShadow(lab.cable);
+            var props = new DungeonProps(theme, lab, mesh, propRoot, lightRoot, rnd);
+            if (Application.isPlaying) LabReflections.Apply(main, accent);
 
             float T = Tile, H = theme.wallHeight, th = theme.floorThickness;
 
             // Zócalo bajo todo el tablero
-            var plinth = Box(root, "Plinth", new Vector3(Width * T * 0.5f, -th - 0.6f, Height * T * 0.5f),
-                             new Vector3(Width * T + 0.6f, 1.2f, Height * T + 0.6f), theme.wall);
-            SetTiling(plinth, theme.wall, Width, 1);
+            mesh.Box(new LabFrame(Vector3.zero), new Vector3(Width * T * 0.5f, -th - 0.6f, Height * T * 0.5f), new Vector3(Width * T + 0.6f, 1.2f, Height * T + 0.6f), lab.dark);
+            if (bossRoom && scene != DungeonWorld.Ambush) props.Hall(-T * 4.5f, (Width + 6.5f) * T, (Height + 2.5f) * T);
 
             int torchCounter = 0;
             for (int y = 0; y < Height; y++)
@@ -191,25 +211,26 @@ namespace Underveil.CoopBoard
                     float lift = DungeonLayout.LevelOfChar(ch) >= 1f ? UpperHeight : 0f;
                     Vector3 p = new Vector3((x + 0.5f) * T, lift, (y + 0.5f) * T);
                     if (lift > 0f)   // bloque macizo bajo la plataforma
-                        Box(wallRoot, $"Platform_{x}_{y}", new Vector3(p.x, lift * 0.5f - th * 0.5f, p.z), new Vector3(T, lift, T), theme.wall);
+                        mesh.Box(new LabFrame(Vector3.zero), new Vector3(p.x, lift * 0.5f - th * 0.5f, p.z), new Vector3(T, lift, T), lab.wall);
 
                     switch (ch)
                     {
                         case '#':
                             {
-                                var w = Box(wallRoot, $"Wall_{x}_{y}", p + Vector3.up * (H * 0.5f - th * 0.5f), new Vector3(T, H + th, T), theme.wall);
-                                var cap = Box(wallRoot, $"Cap_{x}_{y}", p + Vector3.up * (H + 0.06f - th * 0.5f), new Vector3(T * 1.04f, 0.14f, T * 1.04f), theme.wallTop);
-                                // Antorchas y estandartes en las caras que dan a suelo transitable
+                                var f = new LabFrame(p);
+                                mesh.Box(f, Vector3.up * (H * 0.5f - th * 0.5f), new Vector3(T, H + th, T), lab.wall);
+                                mesh.Box(f, Vector3.up * (H + 0.06f - th * 0.5f), new Vector3(T * 1.02f, 0.14f, T * 1.02f), lab.cap, 0.03f);
+                                bool row = layout.Get(c + Vector2Int.left) == '#' && layout.Get(c + Vector2Int.right) == '#' && y % 2 == 0;
+                                props.WallTop(p, H + 0.13f - th * 0.5f, x * 7 + y * 13, row);
+                                // Detalles en las caras que dan a la sala: cada 'torchEvery', un tubo con luz
                                 foreach (var dir in new[] { Vector2Int.down, Vector2Int.left, Vector2Int.right, Vector2Int.up })
                                 {
                                     var n = c + dir;
-                                    if (DungeonLayout.IsDoorChar(layout.Get(n)) || layout.Get(n) == 'E') continue;   // ni en puertas ni junto al ascensor
-                                    if (!layout.IsWalkable(n) && layout.Get(n) != 'F' && layout.Get(n) != 'C') continue;
+                                    char at = layout.Get(n);
+                                    if (at == '#' || at == '_' || !InBoard(n) || DungeonLayout.IsDoorChar(at) || at == 'E') continue;   // ni en puertas ni junto al ascensor
                                     torchCounter++;
-                                    var face = p + new Vector3(dir.x, 0, dir.y) * (T * 0.5f);
                                     var outward = new Vector3(dir.x, 0, dir.y);
-                                    if (torchCounter % torchEvery == 0) props.Torch(face, outward, H);
-                                    else if (torchCounter % torchEvery == 2 && rnd.NextDouble() < 0.5) props.Banner(face, outward, H, rnd.Next(3));
+                                    props.WallFace(p + outward * (T * 0.5f), outward, torchCounter % torchEvery == 0, rnd.Next(60), at == '~');
                                 }
                                 break;
                             }
@@ -219,12 +240,12 @@ namespace Underveil.CoopBoard
                             props.WaterChannel(p, c, layout);
                             break;
                         case 'Z':
-                            FloorSlab(floorRoot, x, y, new Vector3(p.x, 0, p.z), rnd);
+                            FloorSlab(mesh, lab, new Vector3(p.x, 0, p.z));
                             props.Stairs(new Vector3(p.x, 0, p.z), c, layout, UpperHeight);
                             break;
                         case 'D':
                         case 'P':
-                            FloorSlab(floorRoot, x, y, p, rnd);
+                            FloorSlab(mesh, lab, p);
                             props.Door(p, c, layout, H, ch == 'D');
                             break;
                         case '=':
@@ -232,15 +253,24 @@ namespace Underveil.CoopBoard
                                 bool overWater = layout.Get(c + Vector2Int.left) == '~' || layout.Get(c + Vector2Int.right) == '~'
                                               || layout.Get(c + Vector2Int.up) == '~' || layout.Get(c + Vector2Int.down) == '~';
                                 if (overWater) props.WaterChannel(p, c, layout);
-                                else FloorSlab(floorRoot, x, y, p, rnd);
+                                else FloorSlab(mesh, lab, p);
                                 props.Bridge(p, c, layout, overWater);
                                 break;
                             }
                         default:
-                            FloorSlab(floorRoot, x, y, p, rnd);
+                            FloorSlab(mesh, lab, p);
                             switch (ch)
                             {
-                                case 'F': props.Brazier(p); break;
+                                case 'F':
+                                    if (bossRoom)
+                                    {
+                                        // enteros los de dos esquinas opuestas; los otros dos, rotos
+                                        bool right = x > Width / 2, back = y > Height / 2;
+                                        var look = (new Vector3(Width * T * 0.5f, 0, Height * T * 0.5f) - p).normalized;
+                                        props.Tank(p, look, toxic, back ? "Criaturas/EspectroOseo" : "Criaturas/ColosoDosCaras", right == back);
+                                    }
+                                    else props.Brazier(p);
+                                    break;
                                 case 'C': props.Crates(p); break;
                                 case 'R': props.RuneCircle(p); break;
                                 case 'X': props.Crystal(p); break;
@@ -261,7 +291,7 @@ namespace Underveil.CoopBoard
                                 case 'A': props.StartMarker(p, theme.neonCyan); break;
                                 case 'B': props.StartMarker(p, theme.neonPurple); break;
                                 default:
-                                    if (rnd.NextDouble() < 0.06) props.Grate(p);
+                                    if (rnd.NextDouble() < 0.12) props.Rubble(p + new Vector3(0.3f, 0, -0.3f), 0.6f, 9, 0.08f);
                                     break;
                             }
                             break;
@@ -281,16 +311,17 @@ namespace Underveil.CoopBoard
                         hl.SetActive(false);
                     }
                 }
+            mesh.Build(labRoot);
         }
+
+        private bool InBoard(Vector2Int c) => c.x >= 0 && c.y >= 0 && c.x < Width && c.y < Height;
 
         private static bool LayoutWalkable(char ch) => DungeonLayout.IsWalkableChar(ch);
 
-        private void FloorSlab(Transform parent, int x, int y, Vector3 p, System.Random rnd)
+        private void FloorSlab(LabMesh mesh, LabMaterials lab, Vector3 p)
         {
-            float T = Tile, th = theme.floorThickness;
-            var mat = ((x + y) % 2 == 0) ? theme.floor : theme.floorAlt;
-            float jitter = (float)rnd.NextDouble() * 0.03f;
-            Box(parent, $"Floor_{x}_{y}", p + Vector3.down * (th * 0.5f + jitter), new Vector3(T * 0.985f, th, T * 0.985f), mat);
+            float th = theme.floorThickness;
+            mesh.Box(new LabFrame(p), Vector3.down * (th * 0.5f), new Vector3(Tile, th, Tile), lab.floor);
         }
 
         // ─────────────────────────── Utilidades ───────────────────────────
@@ -320,14 +351,6 @@ namespace Underveil.CoopBoard
             var col = go.GetComponent<Collider>();
             if (col == null) return;
             if (Application.isPlaying) Destroy(col); else DestroyImmediate(col);
-        }
-
-        private static void SetTiling(GameObject go, Material mat, float x, float y)
-        {
-            // Los primitivos no repiten textura; para el zócalo basta con un MaterialPropertyBlock.
-            var mpb = new MaterialPropertyBlock();
-            mpb.SetVector("_BaseMap_ST", new Vector4(x, y, 0, 0));
-            go.GetComponent<Renderer>().SetPropertyBlock(mpb);
         }
     }
 }
