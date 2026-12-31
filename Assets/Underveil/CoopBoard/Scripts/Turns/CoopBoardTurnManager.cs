@@ -718,7 +718,7 @@ namespace Underveil.CoopBoard
             {
                 var t = DoorTarget(localCharacter.Cell);
                 _contextTitle.text = "ABRIR PUERTA";
-                _contextSub.text = DungeonWorld.IsBoss(t) ? "Entrar a la sala del jefe" : "Ir a " + DungeonWorld.NameOf(t);
+                _contextSub.text = DungeonWorld.IsBoss(t) ? (BossRules.IsFinal(t) ? $"Jefe final · {BossRules.MaxPerPlayerInFinal} por jugador" : $"Jefe · caben {BossRules.MaxInRoom} personajes") : "Ir a " + DungeonWorld.NameOf(t);
             }
             else if (rescue)
             {

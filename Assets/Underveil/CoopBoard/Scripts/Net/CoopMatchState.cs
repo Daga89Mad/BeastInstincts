@@ -43,6 +43,10 @@ namespace Underveil.CoopBoard
         /// <summary>PV de cada personaje del equipo fuera del combate (o al entrar en él). TeamHealth.Of para leerla.</summary>
         public List<int> hps = new List<int>();
 
+        /// <summary>Personajes (índices en su equipo) con los que lucha contra un jefe. Vacía = todos.</summary>
+        public List<int> fighters = new List<int>();
+        public bool Fights(int i) => fighters == null || fighters.Count == 0 || fighters.Contains(i);
+
         public Vector2Int Cell => new Vector2Int(x, y);
 
         /// <summary>Casilla del personaje i del equipo (si no hay datos, la del primero).</summary>
@@ -81,7 +85,8 @@ namespace Underveil.CoopBoard
                     cells = new List<Vector2Int>(kv.Value.cells ?? new List<Vector2Int>()),
                     rolls = new List<int>(kv.Value.rolls ?? new List<int>()),
                     hps = new List<int>(kv.Value.hps ?? new List<int>()),
-                    fromRound = kv.Value.fromRound
+                    fromRound = kv.Value.fromRound,
+                    fighters = new List<int>(kv.Value.fighters ?? new List<int>())
                 };
             return c;
         }

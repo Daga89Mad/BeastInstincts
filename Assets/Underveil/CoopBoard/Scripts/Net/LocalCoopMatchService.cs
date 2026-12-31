@@ -27,7 +27,11 @@ namespace Underveil.CoopBoard
 
         public string LocalPlayerId => "local";
         public bool AllowLateJoin { get; set; } = true;
-        public bool JoinRejected => false;
+        public System.Collections.Generic.IList<int> Fighters { get; set; }
+        public int MaxFighters { get; set; }
+        public JoinRejection Rejection => JoinRejection.None;   // siempre se entra el primero
+
+        public Task<FightPreview> PreviewFightAsync(string matchId) => Task.FromResult(new FightPreview { myHps = TeamHealth.All });
 
         public Task SaveSharedAsync(string json)
         {
@@ -71,6 +75,7 @@ namespace Underveil.CoopBoard
             await JoinAsync(matchId, playerName, first, a, b);
             var me = _state.players[LocalPlayerId];
             me.team = teamJson != null ? teamJson.ToList() : new System.Collections.Generic.List<string>();
+            me.fighters = Fighters != null ? Fighters.ToList() : new System.Collections.Generic.List<int>();
             me.cells = teamA != null ? teamA.ToList() : new System.Collections.Generic.List<Vector2Int>();
             Publish();
         }
@@ -86,6 +91,10 @@ namespace Underveil.CoopBoard
         private IEnumerator PartnerJoin(Vector2Int startB)
         {
             if (partnerJoinsLate) yield return new WaitForSeconds(1.5f);
+            // El compañero simulado lleva un personaje: si la sala del jefe está completa, no entra
+            var mine = _state.players[LocalPlayerId];
+            int inside = mine.fighters.Count > 0 ? mine.fighters.Count : Mathf.Max(1, mine.team.Count);
+            if (MaxFighters > 0 && inside >= MaxFighters) yield break;
             // Si llega con la partida empezada, se une en la ronda siguiente a la última que cerramos
             int done = _state.players[LocalPlayerId].lastEndedRound;
             _state.players[PartnerId] = new CoopPlayerState

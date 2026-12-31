@@ -231,6 +231,123 @@ namespace Underveil.CoopBoard.Combat
             _items = null;
         }
 
+        // ───────────── Quién entra ─────────────
+
+        /// <summary>Un personaje propio que puede entrar en la sala del jefe.</summary>
+        public struct EntryOption
+        {
+            public int index;   // en el equipo
+            public string name;
+            public int hp, maxHp;
+        }
+
+        /// <summary>Personajes elegidos para entrar (índices en el equipo), o null si prefiere volver.</summary>
+        public event Action<List<int>> OnEntryChosen;
+
+        private RectTransform _entry;
+
+        /// <summary>
+        /// Ventana para elegir hasta 'max' personajes antes de entrar. Los caídos no se pueden elegir. Con 'preselect'
+        /// salen ya marcados los primeros que caben.
+        /// </summary>
+        public void ShowEntry(string title, string info, IList<EntryOption> options, int max, bool preselect)
+        {
+            if (_entry) Destroy(_entry.gameObject);
+            const float w = 760f, rowH = 92f, gap = 12f, head = 230f, foot = 128f;
+            float h = head + options.Count * (rowH + gap) + foot;
+            _entry = Panel(_root, "BossEntry", new Color(0.04f, 0.03f, 0.09f, 0.95f));
+            _entry.anchorMin = _entry.anchorMax = _entry.pivot = new Vector2(0.5f, 0.5f);
+            _entry.anchoredPosition = Vector2.zero;
+            _entry.sizeDelta = new Vector2(w, h);
+            RoundImg(_entry, RoundSp);
+            _entry.gameObject.AddComponent<Outline>().effectColor = new Color(neonA.r, neonA.g, neonA.b, 0.55f);
+
+            var t = Label(_entry, "Title", title, 44, TextAlignmentOptions.Left, Color.white, FontStyles.Bold);
+            Place(t.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(40, -90), new Vector2(-40, -28), true);
+            var d = Label(_entry, "Info", info, 24, TextAlignmentOptions.TopLeft, new Color(1, 1, 1, 0.75f));
+            d.textWrappingMode = TextWrappingModes.Normal;
+            Place(d.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(40, -head + 14), new Vector2(-40, -96), true);
+
+            var picked = new List<int>();
+            if (preselect)
+                foreach (var o in options)
+                    if (o.hp > 0 && picked.Count < max) picked.Add(o.index);
+
+            var rows = new List<(int index, Image frame, TMP_Text mark)>();
+            Button enter = null;
+            TMP_Text enterText = null;
+            void Refresh()
+            {
+                foreach (var r in rows)
+                {
+                    bool on = picked.Contains(r.index);
+                    r.frame.color = on ? neonB : new Color(1, 1, 1, 0.12f);
+                    r.mark.text = on ? "ENTRA" : "";
+                }
+                enter.interactable = picked.Count > 0;
+                enterText.text = $"ENTRAR ({picked.Count}/{max})";
+                enterText.alpha = picked.Count > 0 ? 1f : 0.35f;
+            }
+
+            float y = -head;
+            foreach (var o in options)
+            {
+                var opt = o;
+                bool usable = opt.hp > 0;
+                var rt = Panel(_entry, "Character" + opt.index, Color.white);
+                Place(rt, new Vector2(0, 1), new Vector2(1, 1), new Vector2(36, y - rowH), new Vector2(-36, y), true);
+                y -= rowH + gap;
+                var frame = RoundImg(rt, RoundSp, 1.3f);
+                var fill = Panel(rt, "Fill", usable ? new Color(0.1f, 0.08f, 0.2f, 1f) : new Color(0.1f, 0.1f, 0.13f, 1f));
+                Stretch(fill, new Vector2(3, 3), new Vector2(-3, -3));
+                RoundImg(fill, RoundSp, 1.3f).raycastTarget = false;
+                var name = Label(rt, "Name", opt.name, 30, TextAlignmentOptions.BottomLeft, usable ? Color.white : new Color(1, 1, 1, 0.35f), FontStyles.Bold);
+                Place(name.rectTransform, new Vector2(0, 0.5f), new Vector2(1, 1), new Vector2(28, -4), new Vector2(-180, -8), true);
+                var sub = Label(rt, "Hp", usable ? $"{opt.hp} / {opt.maxHp} PV" : "Caído: hay que rescatarlo antes", 21, TextAlignmentOptions.TopLeft, new Color(1, 1, 1, usable ? 0.65f : 0.35f));
+                Place(sub.rectTransform, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(28, 8), new Vector2(-180, -4), true);
+                var mark = Label(rt, "Mark", "", 26, TextAlignmentOptions.Right, neonB, FontStyles.Bold);
+                Place(mark.rectTransform, new Vector2(1, 0), new Vector2(1, 1), new Vector2(-180, 0), new Vector2(-28, 0), true);
+                rows.Add((opt.index, frame, mark));
+
+                var b = rt.gameObject.AddComponent<Button>();
+                b.transition = Selectable.Transition.None;
+                b.interactable = usable;
+                b.onClick.AddListener(() =>
+                {
+                    if (!picked.Remove(opt.index))
+                    {
+                        if (max == 1) picked.Clear();   // con un solo sitio, tocar otro lo cambia
+                        if (picked.Count < max) picked.Add(opt.index);
+                    }
+                    Refresh();
+                });
+            }
+
+            EntryButton("Back", "‹  VOLVER", new Color(0.16f, 0.1f, 0.26f, 1f), 0f, 0.38f, () => CloseEntry(null), out _);
+            enter = EntryButton("Enter", "", new Color(neonA.r * 0.8f, neonA.g * 0.8f, neonA.b * 0.8f, 1f), 0.38f, 1f,
+                                () => { picked.Sort(); CloseEntry(picked); }, out enterText);
+            Refresh();
+        }
+
+        private Button EntryButton(string name, string text, Color color, float from, float to, Action onClick, out TMP_Text label)
+        {
+            var rt = Panel(_entry, name, color);
+            Place(rt, new Vector2(from, 0), new Vector2(to, 0), new Vector2(from > 0 ? 8 : 36, 30), new Vector2(to < 1 ? -8 : -36, 112), true);
+            RoundImg(rt, RoundSp, 1.3f);
+            var b = rt.gameObject.AddComponent<Button>();
+            b.onClick.AddListener(() => onClick());
+            label = Label(rt, "Text", text, 30, TextAlignmentOptions.Center, Color.white, FontStyles.Bold);
+            Stretch(label.rectTransform, Vector2.zero, Vector2.zero);
+            return b;
+        }
+
+        private void CloseEntry(List<int> picked)
+        {
+            if (_entry) Destroy(_entry.gameObject);
+            _entry = null;
+            OnEntryChosen?.Invoke(picked);
+        }
+
         private void ItemRow(string text, string sub, bool enabled, Action onClick, ref float y, float h, float gap)
         {
             var rt = Panel(_items, "Item", enabled ? new Color(0.16f, 0.1f, 0.26f, 1f) : new Color(0.1f, 0.1f, 0.13f, 0.9f));

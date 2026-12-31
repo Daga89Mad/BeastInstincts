@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using BeastInstincts.Personajes;
 using BeastInstincts.Salas;
 using Underveil.CharacterCreation;
@@ -13,8 +14,9 @@ namespace Underveil.CoopBoard.Combat
     /// <summary>
     /// Combate por turnos contra el jefe (sin casillas ni movimiento).
     ///
-    /// Cooperativo: lucha quien esté dentro, cada jugador con sus 3 personajes. Quien entra solo pelea
-    /// solo; si entran los dos a la vez pelean juntos; y en un jefe normal el compañero puede entrar
+    /// Cooperativo: lucha quien esté dentro, con los personajes que haya elegido al entrar: en la sala de un jefe caben 3
+    /// entre todos, y contra el jefe final cada jugador lleva uno (BossRules). En una emboscada luchan todos.
+    /// Quien entra solo pelea solo; si entran los dos a la vez pelean juntos; y en un jefe normal el compañero puede entrar
     /// después a ayudar (se une en la ronda siguiente). En el jefe final no (BossRules).
     ///
     /// Cada ronda:
@@ -71,6 +73,8 @@ namespace Underveil.CoopBoard.Combat
         private readonly List<ChestItem> _usedItems = new List<ChestItem>();   // gastados esta ronda (se devuelven si falla el envío)
         // Ronda desde la que juega cada jugador (quien entra a ayudar se une más tarde)
         private readonly Dictionary<string, int> _fromRound = new Dictionary<string, int>();
+        private readonly Dictionary<string, string> _entry = new Dictionary<string, string>();   // con quién ha entrado cada jugador
+        private TaskCompletionSource<List<int>> _entryChoice;   // esperando a que elija quién entra
         private bool _synced;   // al unirse a un combate empezado: ya sabemos cómo va
         private int _bossHp;
         private int _resolvedRound;          // última ronda ya reproducida
@@ -123,6 +127,7 @@ namespace Underveil.CoopBoard.Combat
             ui.Build(cameraRig.Cam);
             ui.OnActionChosen += Choose;
             ui.OnItemChosen += ChooseItem;
+            ui.OnEntryChosen += picked => _entryChoice?.TrySetResult(picked);
             ui.SetBoss(bossName, _bossHp, bossMaxHp);
             ui.SetRound(1);
             bossMoveDie.gameObject.SetActive(false);
@@ -147,19 +152,80 @@ namespace Underveil.CoopBoard.Combat
             {
                 if (_service is ICoopTeamMatchService ts)
                 {
-                    ts.AllowLateJoin = BossRules.AllowsLateJoin(SceneManager.GetActiveScene().name);
-                    await ts.JoinTeamAsync(MatchKey, localCharacter.DisplayName, team.Select(t => t?.ToJson()).ToList(), _teamA, _teamB);
-                    if (ts.JoinRejected)
+                    string scene = SceneManager.GetActiveScene().name;
+                    ts.AllowLateJoin = BossRules.AllowsLateJoin(scene);
+                    ts.MaxFighters = BossRules.RoomLimit(scene);
+                    var teamJson = team.Select(t => t?.ToJson()).ToList();
+                    bool retry = false;
+                    while (true)
                     {
-                        _over = true;
-                        ui.SetStatus("Tu compañero ya está luchando contra el jefe final y no se puede entrar a mitad de combate.");
-                        StartCoroutine(LeaveAfter(3.5f));
+                        if (ts.MaxFighters > 0 && !await ChooseWhoEnters(ts, scene, team, retry)) return;
+                        await ts.JoinTeamAsync(MatchKey, localCharacter.DisplayName, teamJson, _teamA, _teamB);
+                        if (this == null || ts.Rejection == JoinRejection.None) return;
+                        if (ts.Rejection == JoinRejection.Started) { TurnAway(StartedText); return; }
+                        retry = true;   // el compañero ha ocupado el sitio mientras elegíamos
                     }
                 }
                 else
                     await _service.JoinAsync(MatchKey, localCharacter.DisplayName, team[0]?.ToJson(), a, b);
             }
             catch (Exception) { /* avisado por OnError */ }
+        }
+
+        private const string StartedText = "Tu compañero ya está luchando contra el jefe final y no se puede entrar a mitad de combate.";
+
+        /// <summary>
+        /// El jugador elige qué personajes entran en la sala del jefe (ts.Fighters), según el sitio que quede.
+        /// Devuelve false si no entra: no cabe nadie más, el combate no admite a nadie o prefiere volver.
+        /// </summary>
+        private async Task<bool> ChooseWhoEnters(ICoopTeamMatchService ts, string scene, List<CharacterAppearance> team, bool retry)
+        {
+            var fight = await ts.PreviewFightAsync(MatchKey);
+            if (this == null) return false;
+            if (fight.started && !ts.AllowLateJoin) { TurnAway(StartedText); return false; }
+            int free = ts.MaxFighters - fight.others;
+            if (free <= 0)
+            {
+                TurnAway($"La sala está completa: ya hay {fight.others} personajes luchando y no caben más de {ts.MaxFighters}.");
+                return false;
+            }
+            if (team.Count == 1) { ts.Fighters = null; return true; }   // no hay nada que elegir
+
+            bool final = BossRules.IsFinal(scene);
+            int max = Mathf.Min(free, BossRules.PlayerLimit(scene));
+            var entries = new List<BossBattleUI.EntryOption>();
+            for (int i = 0; i < team.Count; i++)
+            {
+                int maxHp = BoardTeam.StatsOf(team[i], false).vida;
+                entries.Add(new BossBattleUI.EntryOption { index = i, name = _mine[i].DisplayName, hp = TeamHealth.Of(fight.myHps, i, maxHp), maxHp = maxHp });
+                _mine[i].Place(_teamA[i], _bossCell);
+            }
+            cameraRig.ShowWholeBoard();
+
+            string info = final
+                ? "Contra el jefe final cada jugador lucha con uno solo de sus personajes. Cuando acabe la primera ronda ya no podrá entrar nadie."
+                : $"En la sala caben {ts.MaxFighters} personajes entre todos los jugadores."
+                  + (fight.others > 0 ? $" Tu compañero ya ha entrado con {fight.others}: puedes llevar {max}." : " Deja sitio si quieres que tu compañero entre a ayudarte.");
+            if (retry) info = "Tu compañero acaba de entrar y ha cambiado el sitio libre. " + info;
+            ui.SetStatus("");
+            _entryChoice = new TaskCompletionSource<List<int>>();
+            // Contra el jefe final no se propone a nadie: lo decide el jugador
+            ui.ShowEntry(final ? "¿Con quién luchas?" : "¿Quién entra?", info, entries, max, !final);
+            var picked = await _entryChoice.Task;
+            _entryChoice = null;
+            if (this == null) return false;
+            if (picked == null) { _over = true; Leave(); return false; }
+            ts.Fighters = picked;
+            ui.SetStatus("Conectando…");
+            return true;
+        }
+
+        /// <summary>No se puede entrar: se explica y se vuelve a la mazmorra.</summary>
+        private void TurnAway(string reason)
+        {
+            _over = true;
+            ui.SetStatus(reason);
+            StartCoroutine(LeaveAfter(3.5f));
         }
 
         /// <summary>
@@ -234,8 +300,10 @@ namespace Underveil.CoopBoard.Combat
             foreach (var p in s.players.Values.OrderBy(q => q.id == LocalId ? 0 : 1))
             {
                 // Jugador nuevo (o que vuelve a entrar): sus personajes se unen en su ronda de entrada
-                if (!_fromRound.TryGetValue(p.id, out var from) || from != p.fromRound)
+                string entry = EntryKey(p);
+                if (!_entry.TryGetValue(p.id, out var known) || known != entry)
                 {
+                    _entry[p.id] = entry;
                     _fromRound[p.id] = p.fromRound;
                     AddPlayer(p, TeamOf(p));
                     if (p.id != LocalId && _resolvedRound > 0) ui.Banner($"¡{p.name.ToUpper()} VIENE A AYUDAR!", new Color(0.4f, 1f, 0.5f), 1.2f);
@@ -264,6 +332,9 @@ namespace Underveil.CoopBoard.Combat
         private static List<string> TeamOf(CoopPlayerState p) =>
             p.team != null && p.team.Count > 0 ? p.team : new List<string> { p.appearanceJson };
 
+        /// <summary>Desde qué ronda y con qué personajes está un jugador: si cambia, es que ha vuelto a entrar.</summary>
+        private static string EntryKey(CoopPlayerState p) => $"{p.fromRound}:{string.Join(",", p.fighters)}";
+
         /// <summary>Al entrar a ayudar: vida del jefe y de los que ya luchaban, según la última ronda cerrada.</summary>
         private void RestoreFrom(BossFightSnapshot snap, CoopMatchState s)
         {
@@ -274,6 +345,7 @@ namespace Underveil.CoopBoard.Combat
             foreach (var p in s.players.Values)
             {
                 if (p.id == LocalId || p.fromRound > snap.round) continue;
+                _entry[p.id] = EntryKey(p);
                 _fromRound[p.id] = p.fromRound;
                 AddPlayer(p, TeamOf(p));
             }
@@ -310,10 +382,15 @@ namespace Underveil.CoopBoard.Combat
                 list = _partners;
             }
 
+            // Si vuelve a entrar puede traer a otros: los de antes ya no cuentan, ni para rescatarlos
+            foreach (var old in _fighters.Values)
+                if (_ownerOf.TryGetValue(old.id, out var owner) && owner == p.id) old.fled = true;
+
             var start = p.slot == 0 ? _teamA : _teamB;
             for (int i = 0; i < team.Count && i < list.Count; i++)
             {
                 var c = list[i];
+                if (!p.Fights(i)) { c.gameObject.SetActive(false); continue; }   // se ha quedado fuera de la sala
                 if (!isLocal)
                 {
                     c.gameObject.SetActive(true);
@@ -539,7 +616,7 @@ namespace Underveil.CoopBoard.Combat
         }
 
         /// <summary>Envía la acción y los dados de cada uno de mis personajes (0 = no juega).</summary>
-        private System.Threading.Tasks.Task SendRolls(int round, Dictionary<string, int> chosen)
+        private Task SendRolls(int round, Dictionary<string, int> chosen)
         {
             var codes = new List<int>();
             var cells = new List<Vector2Int>();
