@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Underveil.CoopBoard
 {
     /// <summary>Minijuegos que pueden sellar una puerta. DungeonPlanner sortea cuál lleva cada una.</summary>
-    public enum DoorGame { RomanSlide }
+    public enum DoorGame { RomanSlide, LightSequence, ChemistryMix }
 
     /// <summary>
     /// Minijuego de una puerta sellada. Para añadir otro: un valor en DoorGame, una clase que herede de esta
@@ -22,6 +22,8 @@ namespace Underveil.CoopBoard
         {
             switch (game)
             {
+                case DoorGame.LightSequence: return host.AddComponent<LightSequencePuzzle>();
+                case DoorGame.ChemistryMix: return host.AddComponent<ChemistryMixPuzzle>();
                 default: return host.AddComponent<RomanSlidePuzzle>();
             }
         }

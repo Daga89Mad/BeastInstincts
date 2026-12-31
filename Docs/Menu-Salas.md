@@ -139,12 +139,16 @@ descubiertas y le dice al mapa en qué sala está el compañero.
 - En cada partida hay una puerta sellada por planta (4 en total), elegida al azar: candado ámbar y barras láser. Nunca es la que une
   la sala inicial con el ascensor, así que siempre se puede salir a explorar.
 - Un personaje que está en la casilla de la puerta ve el botón **Desbloquear**, antes de tirar el dado o después de
-  moverse. No gasta el turno, y si se cierra la ventana se sigue por donde iba.
+  moverse. No gasta el turno, y si se cierra la ventana se sigue por donde iba (menos en la secuencia de luces).
 - Cuando un jugador resuelve el minijuego, la puerta queda abierta para todos y por los dos lados (`puertasResueltas`).
   Si el compañero tenía el minijuego abierto, se le cierra.
 - **Números romanos** (`RomanSlideBoard`): 3 filas y 4 columnas con las piezas I a XI y un hueco,
   que se ordenan por columnas (el hueco acaba en la fila 3, columna 4). Las imágenes están en `CoopBoard/Resources/Puzzles/NumerosRomanos`. El desorden y el hueco salen
   de la semilla de la partida y de la puerta, y siempre tienen solución.
+- **Secuencia de luces** (`LightSequence`): 6 paneles con su sonido. Se repite el orden en que se encienden: empieza con 3 y suma una
+  luz por ronda, hasta la de 7 (5 rondas). Al fallar, o al cerrar la ventana, se vuelve a la ronda 1 con otra secuencia.
+- **Mezcla química** (`ChemistryMix`): 6 tubos de 4 partes, 4 llenos con 4 colores mezclados y 2 vacíos. Se toca un tubo y luego otro para
+  verter, solo sobre el mismo color o en un tubo vacío. Se puede deshacer y reiniciar. La mezcla inicial siempre tiene solución.
 - Para añadir otro minijuego: `DoorPuzzle` (qué hay que tocar está en su comentario). El que lleva cada puerta se sortea.
 
 ## Combate: dados, energía, evolución y caídos
