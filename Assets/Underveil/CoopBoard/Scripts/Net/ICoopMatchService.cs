@@ -28,6 +28,27 @@ namespace Underveil.CoopBoard
         Task LeaveAsync();
     }
 
+    /// <summary>Motivo por el que no se ha podido entrar en un combate.</summary>
+    public enum JoinRejection
+    {
+        None,
+        /// <summary>Ya ha empezado y no admite a nadie más (AllowLateJoin).</summary>
+        Started,
+        /// <summary>No caben tantos personajes (MaxFighters).</summary>
+        Full,
+    }
+
+    /// <summary>Cómo está un combate antes de entrar.</summary>
+    public class FightPreview
+    {
+        /// <summary>Personajes de otros jugadores que ya están dentro. Los caídos también ocupan sitio.</summary>
+        public int others;
+        /// <summary>Ya se ha cerrado alguna ronda.</summary>
+        public bool started;
+        /// <summary>PV de los personajes propios (TeamHealth.Of para leerla).</summary>
+        public List<int> myHps = new List<int>();
+    }
+
     /// <summary>
     /// Partida en la que cada jugador lleva un equipo de varios personajes (3 en Beast Instincts):
     /// se guardan la casilla y la tirada de cada uno.
@@ -47,8 +68,19 @@ namespace Underveil.CoopBoard
         /// </summary>
         bool AllowLateJoin { get; set; }
 
-        /// <summary>Tras JoinTeamAsync: no se ha entrado porque la partida ya había empezado.</summary>
-        bool JoinRejected { get; }
+        /// <summary>
+        /// Personajes (índices en el equipo) con los que se entra en un combate; null = todos. Se fija antes de JoinTeamAsync.
+        /// </summary>
+        IList<int> Fighters { get; set; }
+
+        /// <summary>Máximo de personajes en el combate, entre todos los jugadores (0 = sin límite). Se fija antes de JoinTeamAsync.</summary>
+        int MaxFighters { get; set; }
+
+        /// <summary>Tras JoinTeamAsync: por qué no se ha entrado (None = se ha entrado).</summary>
+        JoinRejection Rejection { get; }
+
+        /// <summary>Mira cómo está un combate sin entrar en él: sitio ocupado y vida de los personajes propios.</summary>
+        Task<FightPreview> PreviewFightAsync(string matchId);
 
         /// <summary>Guarda un estado común de la partida (CoopMatchState.sharedJson), igual para todos.</summary>
         Task SaveSharedAsync(string json);

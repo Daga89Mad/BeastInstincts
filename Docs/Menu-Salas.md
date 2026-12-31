@@ -88,7 +88,12 @@ escribe en el mismo documento de la sala; ya no hay compañero simulado.
   dice "Siguiente personaje" hasta el último, que dice "Cerrar turno".
 - La ronda termina cuando los dos jugadores han cerrado su turno. Cada uno puede estar en una sala
   distinta del mapa: al compañero solo se le ve si está en la misma sala, y si no, se avisa de dónde está.
-- Combate contra el jefe: lucha quien esté dentro, cada jugador con sus 3 personajes, y cada uno
+- Quién entra: en la sala de un jefe caben 3 personajes entre todos los jugadores (3 de uno, 2 y 1...). Antes de
+  entrar, cada jugador elige con cuáles va, según el sitio que quede; los caídos no se pueden elegir, pero los que caen
+  dentro siguen ocupando sitio hasta que su jugador sale. Contra el jefe final cada jugador lleva uno solo. Los que se
+  quedan fuera esperan en la puerta y conservan su vida. En las emboscadas de los cofres y contra las criaturas luchan
+  todos. Los límites están en `BossRules` (`MaxInRoom`, `MaxPerPlayerInFinal`).
+- Combate contra el jefe: lucha quien esté dentro, con los personajes elegidos, y cada uno
   ve su propia pantalla. Quien entra solo pelea solo, sin esperar. Si entran los dos a la vez, pelean
   juntos. En un jefe normal el compañero puede entrar más tarde a ayudar: se une en la ronda siguiente
   a la última cerrada y recibe la vida del jefe y de cada luchador del campo `_estado`. En el jefe
@@ -113,7 +118,7 @@ partida: {
              lastEndedRound, lastRoll, updatedAt }
   },
   "jefe-<escena>": {
-    <uid>: { activo, desdeRonda, escena, pos, tiradas: [acción y dados de cada personaje],
+    <uid>: { activo, desdeRonda, luchadores: [0, 2], escena, pos, tiradas: [acción y dados de cada personaje],
              lastEndedRound, ... },
     _estado: "{round, bossHp, fighters: [{id, hp, fled, energy, evolved}]}"   // tras la última ronda resuelta
   }

@@ -47,6 +47,9 @@ namespace Underveil.CoopBoard
         private Coroutine _move;
         private int _toGround;        // fotogramas que faltan por medir
         private const int GroundFrames = 20;
+        private FootPlanter _feet;
+        private GameObject _feetModel;   // el modelo al que pertenece _feet
+        private float _feetWeight = 1f;
         private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
         private void Awake()
@@ -193,6 +196,11 @@ namespace Underveil.CoopBoard
             if (_anim == null) _anim = _preview.ModelInstance.GetComponentInChildren<Animator>();
             if (_anim == null) return;
             _anim.applyRootMotion = false;
+            if (_feetModel != _preview.ModelInstance)   // recién creado: aún está en su pose de partida
+            {
+                _feetModel = _preview.ModelInstance;
+                _feet = FootPlanter.Create(_visual, _anim);
+            }
             if (controller != null) _anim.runtimeAnimatorController = controller;
             _anim.Rebind();
             _anim.speed = Fallen ? 0f : 1f;
@@ -221,6 +229,15 @@ namespace Underveil.CoopBoard
             Destroy(mesh);
             if (min == float.MaxValue) Debug.LogWarning($"[CoopBoard] No se ha podido medir {model.name} para apoyarlo en el suelo.");
             else model.transform.position += Vector3.up * (_visual.position.y - min);
+        }
+
+        /// <summary>Pies planos solo en reposo: al andar o en cualquier otra animación los mueve la animación.</summary>
+        private void PlantFeet()
+        {
+            if (_feet == null || _anim == null) return;
+            bool idle = !IsMoving && _anim.GetCurrentAnimatorStateInfo(0).IsName("Idle") && !_anim.IsInTransition(0);
+            _feetWeight = Mathf.MoveTowards(_feetWeight, idle ? 1f : 0f, Time.deltaTime * 8f);
+            _feet.Apply(_feetWeight);
         }
 
         /// <summary>Apariencia aleatoria (para el compañero simulado de la demo).</summary>
@@ -342,6 +359,7 @@ namespace Underveil.CoopBoard
                 if (_toGround == GroundFrames || _toGround == 1) PutOnGround();
                 _toGround--;
             }
+            PlantFeet();
             var cam = Camera.main;
             if (_label != null && cam != null) _label.transform.rotation = cam.transform.rotation;   // siempre mirando a cámara
         }
