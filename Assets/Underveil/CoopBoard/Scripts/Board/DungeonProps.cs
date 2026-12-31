@@ -537,7 +537,7 @@ namespace Underveil.CoopBoard
         /// open = true → se abre al acercarse un personaje y lleva a la sala del jefe (marco magenta);
         /// open = false → sellada (marco cian con barra roja).
         /// </summary>
-        public void Door(Vector3 p, Vector2Int c, DungeonLayout layout, float wallH, bool open)
+        public void Door(Vector3 p, Vector2Int c, DungeonLayout layout, float wallH, bool open, bool puzzle = false)
         {
             // Hacia dónde mira la puerta: la primera casilla vecina transitable
             Vector2Int inward = Vector2Int.up;
@@ -613,6 +613,24 @@ namespace Underveil.CoopBoard
             door.locked = !open;
             door.doorLight = light;
             door.cell = c;
+            if (puzzle)
+            {
+                // Sellada con un minijuego: candado ámbar en lugar del rombo y barra láser, hasta que alguien lo resuelve
+                var amber = new Color(1f, 0.55f, 0.1f);
+                var seal = DungeonBoard3D.Child(g, "Seal");
+                var at = holo.localPosition;
+                Prim(PrimitiveType.Cube, "Lock", seal, at + new Vector3(0, -0.04f, 0), new Vector3(0.26f, 0.18f, 0.01f), GlowMat(amber, 6f));
+                Prim(PrimitiveType.Cube, "Shackle", seal, at + new Vector3(0, 0.09f, 0), new Vector3(0.15f, 0.1f, 0.01f), GlowMat(amber, 3f));
+                for (int k = 0; k < 3; k++)
+                    Prim(PrimitiveType.Cube, "LaserBar", seal, new Vector3(0, doorH * (0.25f + k * 0.25f), T * 0.5f + 0.02f), new Vector3(gap, 0.05f, 0.05f), GlowMat(amber, 6f))
+                        .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                holo.gameObject.SetActive(false);
+                door.locked = true;
+                door.lockedVisual = seal.gameObject;
+                door.unlockedVisual = holo.gameObject;
+                door.unlockedColor = neon;
+                light.color = amber;
+            }
 
             if (!open)
             {

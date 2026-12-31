@@ -48,6 +48,8 @@ namespace BeastInstincts.Salas
         public event Action<IReadOnlyCollection<string>> OnOpenedChestsChanged;
         /// Criaturas del mapa vencidas por cualquiera de los jugadores (último snapshot).
         public event Action<IReadOnlyCollection<string>> OnDefeatedCreaturesChanged;
+        /// Puertas selladas del mapa desbloqueadas por cualquiera de los jugadores (último snapshot).
+        public event Action<IReadOnlyCollection<string>> OnSolvedDoorsChanged;
         /// Bolsa de objetos de este jugador guardada en la sala (bolsas.{uid}), en cada snapshot.
         public event Action<IDictionary<string, int>> OnSavedBagChanged;
 
@@ -171,6 +173,9 @@ namespace BeastInstincts.Salas
 
         /// Añade criaturas a las vencidas de la partida (sin repetir).
         public Task AgregarCriaturasVencidasAsync(IEnumerable<string> criaturas) => AgregarAListaAsync("criaturasVencidas", criaturas);
+
+        /// Añade puertas a las desbloqueadas de la partida (sin repetir).
+        public Task AgregarPuertasAsync(IEnumerable<string> puertas) => AgregarAListaAsync("puertasResueltas", puertas);
 
         /// Guarda la bolsa de objetos de este jugador (id → cantidad) en bolsas.{uid}.
         public async Task GuardarBolsaAsync(IReadOnlyDictionary<string, int> bolsa)
@@ -387,6 +392,7 @@ namespace BeastInstincts.Salas
             OnDiscoveredChanged?.Invoke(descubiertas);
             OnOpenedChestsChanged?.Invoke(Datos.Lista(d, "cofresAbiertos").Where(o => o != null).Select(o => o.ToString()).ToList());
             OnDefeatedCreaturesChanged?.Invoke(Datos.Lista(d, "criaturasVencidas").Where(o => o != null).Select(o => o.ToString()).ToList());
+            OnSolvedDoorsChanged?.Invoke(Datos.Lista(d, "puertasResueltas").Where(o => o != null).Select(o => o.ToString()).ToList());
             var bolsa = Datos.Mapa(Datos.Mapa(d, "bolsas"), LocalPlayerId);
             OnSavedBagChanged?.Invoke(bolsa == null ? new Dictionary<string, int>()
                 : bolsa.ToDictionary(kv => kv.Key, kv => (int)Datos.Entero(bolsa, kv.Key)));
@@ -426,13 +432,14 @@ namespace BeastInstincts.Salas
         public Task AgregarDescubiertasAsync(IEnumerable<string> escenas) => Task.CompletedTask;
         public Task AgregarCofresAsync(IEnumerable<string> cofres) => Task.CompletedTask;
         public Task AgregarCriaturasVencidasAsync(IEnumerable<string> criaturas) => Task.CompletedTask;
+        public Task AgregarPuertasAsync(IEnumerable<string> puertas) => Task.CompletedTask;
         public Task GuardarBolsaAsync(IReadOnlyDictionary<string, int> bolsa) => Task.CompletedTask;
         public Task SaveSharedAsync(string json) => Task.CompletedTask;
         public Task SaveHealthAsync(string playerId, IReadOnlyDictionary<int, int> hps) => Task.CompletedTask;
         public Task LeaveAsync() => Task.CompletedTask;
         public void Dispose() { }
 
-        void Silenciar() { Rejection = JoinRejection.None; _ = _clave; _ = _escena; _ = _dentro; OnStateChanged?.Invoke(null); OnDiscoveredChanged?.Invoke(null); OnOpenedChestsChanged?.Invoke(null); OnSavedBagChanged?.Invoke(null); OnDefeatedCreaturesChanged?.Invoke(null); Conectado?.Invoke(this); }
+        void Silenciar() { Rejection = JoinRejection.None; _ = _clave; _ = _escena; _ = _dentro; OnStateChanged?.Invoke(null); OnDiscoveredChanged?.Invoke(null); OnOpenedChestsChanged?.Invoke(null); OnSavedBagChanged?.Invoke(null); OnDefeatedCreaturesChanged?.Invoke(null); OnSolvedDoorsChanged?.Invoke(null); Conectado?.Invoke(this); }
 #endif
 
         void OnDestroy()

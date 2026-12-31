@@ -395,7 +395,9 @@ namespace Underveil.CoopBoard
             _turnStart = localCharacter.Cell;
             cameraRig.FocusOn(localCharacter.transform.position);
             string who = _mine.Count > 1 ? $"{localCharacter.DisplayName} ({index + 1}/{_mine.Count}): " : "";
-            SetPhase(Phase.ReadyToRoll, who + (OnDoor(localCharacter.Cell)
+            SetPhase(Phase.ReadyToRoll, who + (SealedHere(localCharacter.Cell) != null
+                ? "La puerta está sellada. Resuelve su minijuego o tira el dado."
+                : OnDoor(localCharacter.Cell)
                 ? "¡Estás ante la puerta! Ábrela o tira el dado."
                 : "¡Tu turno! Pulsa el dado.") + extra + _partnerNote);
         }
@@ -446,7 +448,8 @@ namespace Underveil.CoopBoard
                 OnLocalArrived?.Invoke(cell);
                 board.Highlight(_targets);
                 char ch = board.layout.Get(cell);
-                SetPhase(Phase.ReadyToEnd, OnDoor(cell) ? "Has llegado a la puerta. Cierra turno: en tu próximo turno podrás abrirla."
+                SetPhase(Phase.ReadyToEnd, SealedHere(cell) != null ? "La puerta está sellada. Resuelve su minijuego o cierra turno."
+                    : OnDoor(cell) ? "Has llegado a la puerta. Cierra turno: en tu próximo turno podrás abrirla."
                     : ch == 'L' ? "Estás al pie de las escaleras: puedes subir o cerrar turno."
                     : ch == 'M' ? "Estás en lo alto de las escaleras: puedes bajar o cerrar turno."
                     : ch == 'E' ? "Estás en el ascensor: elige planta o cierra turno."
@@ -539,11 +542,33 @@ namespace Underveil.CoopBoard
         public void OpenDoor()
         {
             if (CurrentPhase != Phase.ReadyToRoll || !OnDoor(localCharacter.Cell)) return;
+            if (SealedHere(localCharacter.Cell) != null) return;
             var target = DoorTarget(localCharacter.Cell);
             board.ClearHighlight();
             SetPhase(Phase.Moving, DungeonWorld.IsBoss(target) ? "Abriendo la puerta… ¡Prepárate para el jefe!"
                                                                : $"Abriendo la puerta hacia {DungeonWorld.NameOf(target)}…");
             StartCoroutine(EnterDoor(target));
+        }
+
+        // ───────────────────────── Puertas selladas ─────────────────────────
+
+        private SealedDoor SealedHere(Vector2Int cell) => DungeonMap.SealedAt(SceneName, board.layout, cell);
+
+        /// <summary>El personaje que tiene el turno está ante una puerta sellada (antes o después de moverse).</summary>
+        private bool PuzzleAvailable =>
+            (CurrentPhase == Phase.ReadyToRoll || CurrentPhase == Phase.ReadyToEnd)
+            && localCharacter != null && !localCharacter.Fallen && SealedHere(localCharacter.Cell) != null;
+
+        /// <summary>Intentar el minijuego no gasta el turno, se resuelva o no.</summary>
+        private void OpenPuzzle()
+        {
+            if (!PuzzleAvailable) return;
+            DoorPuzzleWindow.Open(SealedHere(localCharacter.Cell), cameraRig, result =>
+            {
+                if (this == null || result == null) return;
+                ShowMessage(result + (CurrentPhase == Phase.ReadyToRoll ? " Ábrela o tira el dado."
+                                    : CurrentPhase == Phase.ReadyToEnd ? " Cierra turno: en tu próximo turno podrás abrirla." : ""));
+            });
         }
 
         // ───────────────────────── Escaleras ─────────────────────────
@@ -697,10 +722,11 @@ namespace Underveil.CoopBoard
             RefreshElevatorButtons();
         }
 
-        /// <summary>Botón contextual del panel: abrir puerta, rescatar, abrir cofre, subir o bajar.</summary>
+        /// <summary>Botón contextual del panel: resolver el minijuego de la puerta, abrirla, rescatar, abrir cofre, subir o bajar.</summary>
         private void ContextAction()
         {
-            if (CurrentPhase == Phase.ReadyToRoll && OnDoor(localCharacter.Cell)) OpenDoor();
+            if (PuzzleAvailable) OpenPuzzle();
+            else if (CurrentPhase == Phase.ReadyToRoll && OnDoor(localCharacter.Cell)) OpenDoor();
             else if (FallenNear(out _, out _)) Rescue();
             else if (ChestAvailable) OpenChest();
             else UseStairs();
@@ -709,12 +735,18 @@ namespace Underveil.CoopBoard
         private void RefreshContextButton()
         {
             if (_contextButton == null) return;
-            bool door = CurrentPhase == Phase.ReadyToRoll && OnDoor(localCharacter.Cell);
-            bool rescue = !door && FallenNear(out _, out _);
-            bool chest = !door && !rescue && ChestAvailable;
-            bool stairs = !door && !rescue && !chest && StairsAvailable;
-            _contextButton.gameObject.SetActive(door || rescue || chest || stairs);
-            if (door)
+            bool puzzle = PuzzleAvailable;
+            bool door = !puzzle && CurrentPhase == Phase.ReadyToRoll && OnDoor(localCharacter.Cell);
+            bool rescue = !puzzle && !door && FallenNear(out _, out _);
+            bool chest = !puzzle && !door && !rescue && ChestAvailable;
+            bool stairs = !puzzle && !door && !rescue && !chest && StairsAvailable;
+            _contextButton.gameObject.SetActive(puzzle || door || rescue || chest || stairs);
+            if (puzzle)
+            {
+                _contextTitle.text = "DESBLOQUEAR";
+                _contextSub.text = "Puerta sellada: resuelve el minijuego";
+            }
+            else if (door)
             {
                 var t = DoorTarget(localCharacter.Cell);
                 _contextTitle.text = "ABRIR PUERTA";

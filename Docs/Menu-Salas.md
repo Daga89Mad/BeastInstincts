@@ -126,12 +126,26 @@ partida: {
 salasDescubiertas: ["CoopDungeon3D", ...]   // salas del mapa que ha visto cualquiera de los dos
 cofresAbiertos: ["<id de cofre>", ...]     // cofres abiertos por cualquiera; dan las llaves (5 para la planta 4)
 criaturasVencidas: ["<id de criatura>", ...]   // criaturas del mapa ya vencidas
+puertasResueltas: ["<escena>-<escena>", ...]   // puertas selladas que ya ha desbloqueado cualquiera
 vidas: { <uid>: { "0": PV, ... } }         // PV de cada personaje fuera del combate: 0 = caído, -1 = todos
 bolsas: { <uid>: { "<id de objeto>": cantidad } }   // bolsa de objetos de cada jugador (ChestLoot)
 ```
 
 La ronda actual es la menor `lastEndedRound` de los dos más uno. `SalaMapaSync` guarda las salas
 descubiertas y le dice al mapa en qué sala está el compañero.
+
+## Puertas selladas y minijuegos
+
+- En cada partida hay una puerta sellada por planta (4 en total), elegida al azar: candado ámbar y barras láser. Nunca es la que une
+  la sala inicial con el ascensor, así que siempre se puede salir a explorar.
+- Un personaje que está en la casilla de la puerta ve el botón **Desbloquear**, antes de tirar el dado o después de
+  moverse. No gasta el turno, y si se cierra la ventana se sigue por donde iba.
+- Cuando un jugador resuelve el minijuego, la puerta queda abierta para todos y por los dos lados (`puertasResueltas`).
+  Si el compañero tenía el minijuego abierto, se le cierra.
+- **Números romanos** (`RomanSlideBoard`): 3 filas y 4 columnas con las piezas I a XI y un hueco,
+  que se ordenan por columnas (el hueco acaba en la fila 3, columna 4). Las imágenes están en `CoopBoard/Resources/Puzzles/NumerosRomanos`. El desorden y el hueco salen
+  de la semilla de la partida y de la puerta, y siempre tienen solución.
+- Para añadir otro minijuego: `DoorPuzzle` (qué hay que tocar está en su comentario). El que lleva cada puerta se sortea.
 
 ## Combate: dados, energía, evolución y caídos
 
