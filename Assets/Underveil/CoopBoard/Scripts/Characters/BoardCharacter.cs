@@ -38,6 +38,10 @@ namespace Underveil.CoopBoard
 
         private CharacterPreview _preview;
         private Animator _anim;
+        private CharacterBars _bars;
+        private CharacterAppearance _look;
+        private string _fallbackName;
+        private float _height = 1.6f;   // del modelo que se ve, en metros
         private Transform _visual;
         private TextMeshPro _label;
         private Coroutine _move;
@@ -65,6 +69,9 @@ namespace Underveil.CoopBoard
             var model = ResolveModel(a);
             if (model == null) { Debug.LogWarning("[CoopBoard] No hay modelos en la CharacterDatabase."); return; }
 
+            _look = a;
+            _fallbackName = fallbackName;
+            bool evolvedForm = model.isEvolution;
             int variant = 0;
             if (a != null && model.colorVariants != null)
                 variant = Mathf.Max(0, model.colorVariants.FindIndex(v => v != null && v.id == a.colorId));
@@ -72,13 +79,100 @@ namespace Underveil.CoopBoard
             _preview.ShowModel(model, variant);
             if (a != null && database != null)
                 foreach (EquipmentSlot s in Enum.GetValues(typeof(EquipmentSlot)))
-                    _preview.Equip(s, database.FindItem(a.GetItemId(s)));
+                {
+                    // La ropa de una forma no sirve para la otra
+                    var item = database.FindItem(a.GetItemId(s));
+                    _preview.Equip(s, item != null && (item.stage < 0 || item.stage == (evolvedForm ? 1 : 0)) ? item : null);
+                }
 
             DisplayName = a != null && !string.IsNullOrWhiteSpace(a.characterName) ? a.characterName : fallbackName;
             if (_label) _label.text = DisplayName;
-            _label.transform.localPosition = Vector3.up * (model.targetHeight * scale + 0.35f);
+            _height = model.targetHeight;
+            PlaceLabel();
 
             SetupAnimator();
+        }
+
+        // ─────────────────────────── Combate ───────────────────────────
+
+        /// <summary>Caído en el suelo, sin poder participar hasta que lo rescaten.</summary>
+        public bool Fallen { get; private set; }
+        public bool Evolved { get; private set; }
+
+        /// <summary>Barra de vida sobre la cabeza. 'energy' de 0 a 1 en combate; negativo = sin barra de energía.</summary>
+        public void SetBars(int hp, int maxHp, float energy = -1f)
+        {
+            if (_bars == null)
+            {
+                _bars = new GameObject("Bars").AddComponent<CharacterBars>();
+                _bars.transform.SetParent(transform, false);
+                PlaceLabel();
+            }
+            _bars.SetHp(maxHp > 0 ? (float)hp / maxHp : 0f);
+            _bars.SetEnergy(energy);
+        }
+
+        /// <summary>Pasa a la forma evolucionada o vuelve a la base. Quien no tiene modelo de evolución crece.</summary>
+        public void SetEvolved(bool evolved)
+        {
+            if (Evolved == evolved) return;
+            Evolved = evolved;
+            var look = _look != null ? CharacterAppearance.FromJson(_look.ToJson()) : new CharacterAppearance();
+            look.evolved = evolved;
+            var model = ResolveModel(look);
+            if (model != null && model != _preview.CurrentModel) SetAppearance(look, _fallbackName);
+            else
+            {
+                _visual.localScale = Vector3.one * scale * (evolved ? 1.25f : 1f);
+                PlaceLabel();
+            }
+        }
+
+        /// <summary>Tumba al personaje boca arriba o lo pone de pie.</summary>
+        public void SetFallen(bool fallen, bool animate = false)
+        {
+            if (Fallen == fallen) return;
+            Fallen = fallen;
+            if (_fall != null) StopCoroutine(_fall);
+            _fall = null;
+            if (_anim != null) _anim.speed = fallen ? 0f : 1f;
+            PlaceLabel();
+            if (animate && isActiveAndEnabled) _fall = StartCoroutine(FallRoutine());
+            else SetLying(fallen ? 1f : 0f);
+        }
+
+        private Coroutine _fall;
+
+        private void OnDisable()
+        {
+            if (_fall == null) return;
+            _fall = null;   // Unity para la corrutina: se deja ya en su postura final
+            SetLying(Fallen ? 1f : 0f);
+        }
+
+        private IEnumerator FallRoutine()
+        {
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.6f)
+            {
+                SetLying(Fallen ? t * t : 1f - t);
+                yield return null;
+            }
+            SetLying(Fallen ? 1f : 0f);
+            _fall = null;
+        }
+
+        private void SetLying(float k)
+        {
+            _visual.localRotation = Quaternion.Euler(-88f * k, 0f, 0f);
+            // Tumbado gira sobre los pies: se adelanta media altura para no salirse de la casilla y se sube el grosor del cuerpo
+            _visual.localPosition = new Vector3(0f, 0.22f, _height * scale * 0.5f) * k;
+        }
+
+        private void PlaceLabel()
+        {
+            float top = Fallen ? 0.55f : _height * scale * (_visual.localScale.x / Mathf.Max(0.01f, scale));
+            _label.transform.localPosition = Vector3.up * (top + (_bars != null ? 0.55f : 0.35f));
+            if (_bars != null) _bars.transform.localPosition = Vector3.up * (top + 0.25f);
         }
 
         private CharacterModelDefinition ResolveModel(CharacterAppearance a)
@@ -101,6 +195,7 @@ namespace Underveil.CoopBoard
             _anim.applyRootMotion = false;
             if (controller != null) _anim.runtimeAnimatorController = controller;
             _anim.Rebind();
+            _anim.speed = Fallen ? 0f : 1f;
             _anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;   // si no, hasta que se ve por primera vez no mueve los huesos
             _toGround = GroundFrames;
         }
@@ -242,7 +337,7 @@ namespace Underveil.CoopBoard
         private void LateUpdate()
         {
             // Aquí la animación ya ha movido los huesos. Se mide al aparecer y otra vez poco después, ya en reposo.
-            if (_toGround > 0 && !IsMoving)
+            if (_toGround > 0 && !IsMoving && !Fallen)
             {
                 if (_toGround == GroundFrames || _toGround == 1) PutOnGround();
                 _toGround--;

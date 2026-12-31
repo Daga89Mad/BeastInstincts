@@ -10,6 +10,8 @@
 // "clave" separa el tablero ("tablero", común a todas las salas del mapa) de
 // cada combate de jefe ("jefe-<escena>"). En un combate, "activo" dice quién está dentro;
 // mientras alguien lucha, el tablero no le espera para cerrar las rondas.
+//   vidas.{uid} = { "0": PV, ... } de sus personajes caídos o heridos fuera del combate (0 = caído).
+//   Lo escribe su dueño al acabar un combate y quien le rescata en el tablero.
 // Nombre y personajes de cada jugador salen de la propia sala (jugadores[]).
 // Las salas del mapa descubiertas se comparten en salasDescubiertas (array).
 
@@ -229,6 +231,8 @@ namespace BeastInstincts.Salas
                     [Campo(uid, "lastEndedRound")] = desde - 1,
                     [Campo(uid, "lastRoll")] = 0,
                     [Campo(uid, "tiradas")] = new List<object>(),
+                    // Con cuánta vida entra, fijada aquí para que todos partan de lo mismo
+                    [Campo(uid, "vidas")] = Datos.Mapa(Datos.Mapa(d, "vidas"), uid) ?? new Dictionary<string, object>(),
                     // Mientras luchamos, el compañero que sigue en la mazmorra no nos espera
                     [new FieldPath("partida", ClaveTablero, uid, "escena")] = _escena,
                 };
@@ -249,6 +253,28 @@ namespace BeastInstincts.Salas
                 }));
             }
             catch (Exception e) { Debug.LogWarning("[Sala] No se pudo guardar el estado del combate: " + Tareas.Mensaje(e)); }
+        }
+
+        public async Task SaveHealthAsync(string playerId, IReadOnlyDictionary<int, int> hps)
+        {
+            if (_doc == null || hps == null || hps.Count == 0) return;
+            try
+            {
+                await Tareas.ConLimite(_doc.UpdateAsync(hps.ToDictionary(
+                    kv => new FieldPath("vidas", playerId, kv.Key.ToString()), kv => (object)kv.Value)));
+            }
+            catch (Exception e) { Debug.LogWarning("[Sala] No se pudo guardar la vida: " + Tareas.Mensaje(e)); }
+        }
+
+        static List<int> LeerVidas(IDictionary<string, object> d)
+        {
+            var r = new List<int>();
+            if (d == null) return r;
+            var cambios = new Dictionary<int, int>();
+            foreach (var k in d.Keys)
+                if (int.TryParse(k, out int i) && i >= 0 && i < 16) cambios[i] = (int)Datos.Entero(d, k, TeamHealth.Full);
+            TeamHealth.Apply(r, cambios);
+            return r;
         }
 
         FieldPath Campo(string uid, string nombre) => new FieldPath("partida", _clave, uid, nombre);
@@ -307,6 +333,7 @@ namespace BeastInstincts.Salas
                     appearanceJson = equipo.FirstOrDefault(),
                     team = equipo,
                     cells = LeerPos(p),
+                    hps = LeerVidas(EsTablero ? Datos.Mapa(Datos.Mapa(d, "vidas"), j.uid) : Datos.Mapa(p, "vidas")),
                     fromRound = (int)Datos.Entero(p, "desdeRonda", 1),
                     rolls = Datos.Lista(p, "tiradas").Select(o => { try { return Convert.ToInt32(o); } catch { return 0; } }).ToList(),
                 };
@@ -357,6 +384,7 @@ namespace BeastInstincts.Salas
         public Task AgregarCriaturasVencidasAsync(IEnumerable<string> criaturas) => Task.CompletedTask;
         public Task GuardarBolsaAsync(IReadOnlyDictionary<string, int> bolsa) => Task.CompletedTask;
         public Task SaveSharedAsync(string json) => Task.CompletedTask;
+        public Task SaveHealthAsync(string playerId, IReadOnlyDictionary<int, int> hps) => Task.CompletedTask;
         public Task LeaveAsync() => Task.CompletedTask;
         public void Dispose() { }
 

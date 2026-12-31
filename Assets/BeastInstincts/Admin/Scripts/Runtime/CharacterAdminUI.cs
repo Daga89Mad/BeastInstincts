@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BeastInstincts.Personajes;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -9,7 +10,8 @@ namespace BeastInstincts.Admin
 {
     /// <summary>
     /// Escena de administrador: lista, crea, edita, guarda y borra los atributos genéricos
-    /// de los personajes (nombre, raza, evolución, fuerza, defensa, ataque, mágico, defensa mágica).
+    /// de los personajes (nombre, raza, evolución, fuerza, defensa, ataque, mágico, defensa mágica)
+    /// y su ficha de combate (vida, daño por espada y dados de cada tipo).
     ///
     /// Toda la interfaz se construye por código al arrancar, así la escena solo necesita
     /// una cámara y un GameObject con este componente.
@@ -47,6 +49,7 @@ namespace BeastInstincts.Admin
         private RectTransform _listContent;
         private InputField _nombre;
         private Stepper _evolucion, _fuerza, _defensa, _ataque, _magico, _defensaMagica;
+        private Stepper _vida, _danoEspada, _dadosAtaque, _dadosDefensa, _dadosMagia, _dadosHabilidad;
         private Button _saveButton, _deleteButton;
 
         // ------------------------------------------------------------------ ciclo de vida
@@ -90,6 +93,12 @@ namespace BeastInstincts.Admin
                         await _repo.SaveAsync(seed);
                     }
                     loaded = await _repo.LoadAllAsync();
+                }
+                // Registros de antes de que existieran los dados: se completan y se guardan
+                foreach (var old in CharacterSeedData.Upgrade(loaded))
+                {
+                    old.actualizado = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    await _repo.SaveAsync(old);
                 }
                 _items.Clear();
                 _items.AddRange(loaded);
@@ -193,6 +202,12 @@ namespace BeastInstincts.Admin
             r.ataque = _ataque.Value;
             r.magico = _magico.Value;
             r.defensaMagica = _defensaMagica.Value;
+            r.vida = _vida.Value;
+            r.danoEspada = _danoEspada.Value;
+            r.dadosAtaque = _dadosAtaque.Value;
+            r.dadosDefensa = _dadosDefensa.Value;
+            r.dadosMagia = _dadosMagia.Value;
+            r.dadosHabilidad = _dadosHabilidad.Value;
             r.Clamp();
             return r;
         }
@@ -207,6 +222,12 @@ namespace BeastInstincts.Admin
             _ataque.Value = r.ataque;
             _magico.Value = r.magico;
             _defensaMagica.Value = r.defensaMagica;
+            _vida.Value = r.vida;
+            _danoEspada.Value = r.danoEspada;
+            _dadosAtaque.Value = r.dadosAtaque;
+            _dadosDefensa.Value = r.dadosDefensa;
+            _dadosMagia.Value = r.dadosMagia;
+            _dadosHabilidad.Value = r.dadosHabilidad;
         }
 
         private void CycleRaza(int delta)
@@ -281,7 +302,8 @@ namespace BeastInstincts.Admin
                 label.text = "<b>" + Escape(record.nombre) + "</b>  <size=22>" + RazaInfo.DisplayName(record.raza) +
                              " · Evo " + record.evolucion + "</size>\n<size=22>FUE " + record.fuerza + "   DEF " +
                              record.defensa + "   ATQ " + record.ataque + "   MAG " + record.magico + "   DMG " +
-                             record.defensaMagica + "</size>";
+                             record.defensaMagica + "   ·   Vida " + record.vida + "   Dados " + record.dadosAtaque + "/" +
+                             record.dadosDefensa + "/" + record.dadosMagia + "/" + record.dadosHabilidad + "</size>";
                 var lr = (RectTransform)label.transform;
                 lr.offsetMin = new Vector2(24, 4);
                 lr.offsetMax = new Vector2(-24, -4);
@@ -408,6 +430,11 @@ namespace BeastInstincts.Admin
             _ataque = NewStepper(form, "Ataque", CharacterRecord.MinStat, CharacterRecord.MaxStat);
             _magico = NewStepper(form, "Mágico", CharacterRecord.MinStat, CharacterRecord.MaxStat);
             _defensaMagica = NewStepper(form, "Defensa mágica", CharacterRecord.MinStat, CharacterRecord.MaxStat);
+
+            // Combate: dos por fila para que quepa todo en vertical
+            NewStepperPair(form, "Vida", 1, CharacterRecord.MaxStat, out _vida, "Daño espada", 1, CharacterRecord.MaxStat, out _danoEspada);
+            NewStepperPair(form, "Dados ataque", 1, FichaCombate.MaxDados, out _dadosAtaque, "Dados defensa", 1, FichaCombate.MaxDados, out _dadosDefensa);
+            NewStepperPair(form, "Dados magia", 1, FichaCombate.MaxDados, out _dadosMagia, "Dados habilidad", 1, FichaCombate.MaxDados, out _dadosHabilidad);
         }
 
         private void BuildActions(RectTransform parent)
@@ -443,18 +470,41 @@ namespace BeastInstincts.Admin
 
         private Stepper NewStepper(RectTransform parent, string label, int min, int max)
         {
-            var row = NewRow(parent, label);
+            return FillStepper(NewRow(parent, label), label, min, max, 96);
+        }
+
+        private void NewStepperPair(RectTransform parent, string labelA, int minA, int maxA, out Stepper a,
+                                    string labelB, int minB, int maxB, out Stepper b)
+        {
+            var row = NewRect("Row_" + labelA, parent);
+            Layout(row.gameObject, preferredHeight: 84);
+            var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 8;
+            h.childControlWidth = true; h.childControlHeight = true;
+            h.childForceExpandWidth = false; h.childForceExpandHeight = true;
+            Stepper Half(string label, int min, int max)
+            {
+                var t = NewText("Label", row, label, 25, FontStyle.Normal, TextAnchor.MiddleLeft);
+                Layout(t.gameObject, preferredWidth: 180);
+                return FillStepper(row, label, min, max, 64);
+            }
+            a = Half(labelA, minA, maxA);
+            b = Half(labelB, minB, maxB);
+        }
+
+        private Stepper FillStepper(RectTransform row, string label, int min, int max, float buttonWidth)
+        {
             var stepper = new Stepper { Min = min, Max = max };
 
             var minus = NewButton("Minus", row, "-", 40, field, () => stepper.Value -= 1);
-            Layout(minus.gameObject, preferredWidth: 96);
+            Layout(minus.gameObject, preferredWidth: buttonWidth);
             stepper.Input = NewInputField(label, row, "0", InputField.ContentType.IntegerNumber);
             stepper.Input.characterLimit = 3;
             stepper.Input.textComponent.alignment = TextAnchor.MiddleCenter;
             stepper.Input.onEndEdit.AddListener(_ => stepper.Value = stepper.Value);
             Layout(stepper.Input.gameObject, flexibleWidth: 1);
             var plus = NewButton("Plus", row, "+", 40, field, () => stepper.Value += 1);
-            Layout(plus.gameObject, preferredWidth: 96);
+            Layout(plus.gameObject, preferredWidth: buttonWidth);
             return stepper;
         }
 

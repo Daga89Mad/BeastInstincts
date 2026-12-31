@@ -4,10 +4,13 @@
 // el equipamiento que lleva y si está activo (máximo 3 activos).
 //
 // Firestore: Jugadores/{uid}/Personajes/{modelo}
-//   { modelo, familia, nombre, evolucionado, color,
+//   { modelo, familia, nombre, nivel, evolucionado, color,
 //     equipamiento: { cuerpo, cabeza, pies, armas }, activo, actualizado }
 //
-// En las salas se guarda la misma estructura, sin "activo" ni "actualizado".
+// En las salas se guarda la misma estructura, sin "activo" ni "actualizado" y con
+// "combate": { base, evolucion } (FichaCombate), que pone FichasPersonajes.
+//
+// "evolucionado" es siempre false: solo se evoluciona durante un combate.
 
 using System;
 using System.Collections.Generic;
@@ -24,6 +27,10 @@ namespace BeastInstincts.Personajes
         public string familia;
         public string nombre;
         public bool evolucionado;
+        /// Determina cuántos dados lanza (FichaCombate.ConNivel).
+        public int nivel = 1;
+        /// Fichas de combate de la forma base y de la evolución. Null si no se han puesto (FichasPersonajes.Completar).
+        public FichaCombate ficha, fichaEvolucion;
         public string color;
         public string cuerpo, cabeza, pies, armas;
         public bool activo;
@@ -78,6 +85,9 @@ namespace BeastInstincts.Personajes
                 headItemId = cabeza,
                 feetItemId = pies,
                 weaponItemId = armas,
+                level = Math.Max(1, nivel),
+                stats = ficha,
+                evolvedStats = fichaEvolucion,
                 createdAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             };
         }
@@ -104,6 +114,7 @@ namespace BeastInstincts.Personajes
                 { "modelo", modelo ?? "" },
                 { "familia", familia ?? "" },
                 { "nombre", nombre ?? "" },
+                { "nivel", Math.Max(1, nivel) },
                 { "evolucionado", evolucionado },
                 { "color", color ?? "" },
                 { "equipamiento", new Dictionary<string, object>
@@ -116,18 +127,24 @@ namespace BeastInstincts.Personajes
                 },
             };
             if (conActivo) d["activo"] = activo;
+            else if (ficha != null && fichaEvolucion != null)
+                d["combate"] = new Dictionary<string, object> { { "base", ficha.ADiccionario() }, { "evolucion", fichaEvolucion.ADiccionario() } };
             return d;
         }
 
         public static PersonajeJugador DesdeDiccionario(IDictionary<string, object> d, string idPorDefecto = "")
         {
             var eq = Datos.Mapa(d, "equipamiento");
+            var combate = Datos.Mapa(d, "combate");
             return new PersonajeJugador
             {
                 modelo = Datos.Texto(d, "modelo", idPorDefecto),
                 familia = Datos.Texto(d, "familia"),
                 nombre = Datos.Texto(d, "nombre"),
                 evolucionado = Datos.Bool(d, "evolucionado"),
+                nivel = Math.Max(1, (int)Datos.Entero(d, "nivel", 1)),
+                ficha = FichaCombate.DesdeDiccionario(Datos.Mapa(combate, "base")),
+                fichaEvolucion = FichaCombate.DesdeDiccionario(Datos.Mapa(combate, "evolucion")),
                 color = Datos.Texto(d, "color"),
                 cuerpo = Datos.Texto(eq, "cuerpo"),
                 cabeza = Datos.Texto(eq, "cabeza"),

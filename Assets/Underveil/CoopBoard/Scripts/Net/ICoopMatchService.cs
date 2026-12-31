@@ -52,5 +52,11 @@ namespace Underveil.CoopBoard
 
         /// <summary>Guarda un estado común de la partida (CoopMatchState.sharedJson), igual para todos.</summary>
         Task SaveSharedAsync(string json);
+
+        /// <summary>
+        /// Guarda los PV de personajes de un jugador (índice en su equipo → PV; 0 = caído, TeamHealth.Full = todos).
+        /// Cada uno guarda los suyos al acabar un combate; en el tablero, quien rescata guarda los del rescatado.
+        /// </summary>
+        Task SaveHealthAsync(string playerId, IReadOnlyDictionary<int, int> hps);
     }
 }

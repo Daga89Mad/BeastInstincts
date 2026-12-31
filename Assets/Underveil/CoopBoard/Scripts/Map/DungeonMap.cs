@@ -282,6 +282,7 @@ namespace Underveil.CoopBoard
             _defeated.Clear();
             _fightCreature = null;
             LootBag.Clear();
+            TeamHealth.Clear();
             _board = null;
             PartnerRoom = null;
             DungeonWorld.LastScene = null;

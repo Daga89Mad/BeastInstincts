@@ -40,6 +40,9 @@ namespace Underveil.CoopBoard
         /// <summary>Primera ronda en la que juega (al unirse a una partida ya empezada es mayor que 1).</summary>
         public int fromRound = 1;
 
+        /// <summary>PV de cada personaje del equipo fuera del combate (o al entrar en él). TeamHealth.Of para leerla.</summary>
+        public List<int> hps = new List<int>();
+
         public Vector2Int Cell => new Vector2Int(x, y);
 
         /// <summary>Casilla del personaje i del equipo (si no hay datos, la del primero).</summary>
@@ -77,6 +80,7 @@ namespace Underveil.CoopBoard
                     team = new List<string>(kv.Value.team ?? new List<string>()), scene = kv.Value.scene,
                     cells = new List<Vector2Int>(kv.Value.cells ?? new List<Vector2Int>()),
                     rolls = new List<int>(kv.Value.rolls ?? new List<int>()),
+                    hps = new List<int>(kv.Value.hps ?? new List<int>()),
                     fromRound = kv.Value.fromRound
                 };
             return c;

@@ -377,7 +377,7 @@ namespace Underveil.CharacterCreation
             _evolveButton.gameObject.SetActive(canEvolve);
             if (canEvolve)
             {
-                _evolveLabel.text = _c.Evolved ? "FORMA BASE" : "EVOLUCIONAR";
+                _evolveLabel.text = _c.Evolved ? "VOLVER A LA BASE" : "VER EVOLUCIÓN";
                 _evolveButton.GetComponent<Image>().color = _c.Evolved ? buttonColor : accentColor;
                 _evolveLabel.color = _c.Evolved ? textColor : Color.black;
             }
@@ -386,7 +386,7 @@ namespace Underveil.CharacterCreation
             for (int i = 0; i < _swatchFrames.Count; i++)
                 _swatchFrames[i].color = i == _c.VariantIndex ? accentColor : new Color(1, 1, 1, 0.12f);
             var variant = _c.CurrentVariant;
-            _colorLabel.text = variant != null ? "COLOR · " + variant.displayName.ToUpperInvariant() : "COLOR";
+            _colorLabel.text = _c.Evolved ? "VISTA PREVIA · SE EVOLUCIONA EN COMBATE" : variant != null ? "COLOR · " + variant.displayName.ToUpperInvariant() : "COLOR";
 
             foreach (var kv in _slotLabels)
             {

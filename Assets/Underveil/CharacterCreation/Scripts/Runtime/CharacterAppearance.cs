@@ -1,4 +1,5 @@
 using System;
+using BeastInstincts.Personajes;
 using UnityEngine;
 
 namespace Underveil.CharacterCreation
@@ -20,6 +21,18 @@ namespace Underveil.CharacterCreation
         public string feetItemId;
         public string weaponItemId;
         public long createdAtUnix;
+
+        /// <summary>Nivel del personaje: cada nivel por encima del 1 suma un dado de cada tipo.</summary>
+        public int level = 1;
+        /// <summary>Fichas de combate de la forma base y de la evolución (las pone FichasPersonajes al entrar en la sala).</summary>
+        public FichaCombate stats, evolvedStats;
+
+        /// <summary>Ficha con la que se lucha, ya con los dados de su nivel.</summary>
+        public FichaCombate CombatStats(bool evolvedForm)
+        {
+            var f = evolvedForm ? evolvedStats : stats;
+            return (f != null && f.Valida ? f : FichasPersonajes.De(modelId, evolvedForm)).ConNivel(level);
+        }
 
         public string GetItemId(EquipmentSlot slot)
         {

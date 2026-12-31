@@ -10,8 +10,9 @@ namespace Underveil.CoopBoard.Combat
 {
     /// <summary>
     /// Interfaz del combate contra el jefe (se crea por código al arrancar):
-    ///  · Menú moderno a la derecha: Atacar, Defender, Habilidad (deshabilitada) y Huir.
-    ///  · Barra de vida del jefe arriba, banner central de acciones y tarjetas de vida de los jugadores.
+    ///  · Menú moderno a la derecha: Evolucionar (con la energía llena), Atacar, Defender, Habilidad
+    ///    (deshabilitada), Objeto, Rescatar (si hay algún caído) y Huir.
+    ///  · Barra de vida del jefe arriba, banner central de acciones y tarjetas de vida y energía de los jugadores.
     ///  · Números de daño flotantes sobre los personajes y el jefe.
     /// </summary>
     public class BossBattleUI : MonoBehaviour
@@ -29,8 +30,8 @@ namespace Underveil.CoopBoard.Combat
         private CanvasGroup _menuGroup;
         private RectTransform _bossFill;
         private TMP_Text _bossLabel, _banner, _status, _round, _playerTrayLabel, _bossTrayLabel;
-        private readonly Dictionary<string, (RectTransform fill, TMP_Text label, Image frame)> _cardsById =
-            new Dictionary<string, (RectTransform, TMP_Text, Image)>();
+        private readonly Dictionary<string, (RectTransform fill, RectTransform energy, TMP_Text label, Image frame)> _cardsById =
+            new Dictionary<string, (RectTransform, RectTransform, TMP_Text, Image)>();
         private Camera _cam;
         private Coroutine _bannerCo;
 
@@ -97,7 +98,7 @@ namespace Underveil.CoopBoard.Combat
             // Hasta 6 tarjetas: 2 jugadores × 3 personajes
             Place(_cards, new Vector2(0, 0), new Vector2(0, 0), new Vector2(30, 290), new Vector2(420, 420));
             var vl = _cards.gameObject.AddComponent<VerticalLayoutGroup>();
-            vl.spacing = 8; vl.childControlHeight = false; vl.childForceExpandHeight = false; vl.childAlignment = TextAnchor.LowerLeft;
+            vl.spacing = 4; vl.childControlHeight = false; vl.childForceExpandHeight = false; vl.childAlignment = TextAnchor.LowerLeft;
 
             BuildMenu();
             BuildContinue();
@@ -105,8 +106,9 @@ namespace Underveil.CoopBoard.Combat
 
         // ───────────── Menú ─────────────
 
-        private const float MenuW = 440f, MenuH = 760f;
-        private static readonly Vector2 MenuPos = new Vector2(-MenuW - 28f, -MenuH * 0.5f);
+        private const float MenuW = 440f, MenuHead = 142f, ButtonH = 92f, ButtonGap = 12f;
+        private float _menuH = 760f;   // depende de los botones que se vean
+        private readonly List<(CombatAction action, RectTransform rt, TMP_Text sub)> _menuButtons = new List<(CombatAction, RectTransform, TMP_Text)>();
         private static Sprite RoundSp => UiKit.Round;
         private static Sprite PillSp => UiKit.Pill;
         private static Image RoundImg(RectTransform rt, Sprite sp, float ppuMul = 1f) => UiKit.RoundImg(rt, sp, ppuMul);
@@ -141,14 +143,37 @@ namespace Underveil.CoopBoard.Combat
             Place(line, new Vector2(0, 1), new Vector2(0, 1), new Vector2(34, -122), new Vector2(110, -118), true);
             RoundImg(line, PillSp, 4f);
 
-            float y = -142;
-            MenuButton("Atacar", "5 dados de combate", DiceFaceArt.IconSprite(DieFace.Sword, Color.white), new Color(1f, 0.32f, 0.35f), CombatAction.Attack, true, ref y);
-            MenuButton("Defender", "5 dados de combate", DiceFaceArt.IconSprite(DieFace.Shield, Color.white), neonB, CombatAction.Defend, true, ref y);
-            MenuButton("Habilidad", "Próximamente", DiceFaceArt.BoltSprite(Color.white), new Color(1f, 0.8f, 0.3f), CombatAction.Skill, false, ref y);
-            MenuButton("Objeto", "Usar algo de la bolsa", DiceFaceArt.BoltSprite(Color.white), new Color(0.75f, 0.5f, 1f), CombatAction.Item, true, ref y);
-            MenuButton("Huir", "3 dados de huida", DiceFaceArt.IconSprite(DieFace.Run, Color.white), new Color(0.35f, 1f, 0.55f), CombatAction.Flee, true, ref y);
+            MenuButton("Evolucionar", "No gasta la acción", DiceFaceArt.BoltSprite(Color.white), new Color(1f, 0.8f, 0.25f), CombatAction.Evolve, true);
+            MenuButton("Atacar", "", DiceFaceArt.IconSprite(DieFace.Sword, Color.white), new Color(1f, 0.32f, 0.35f), CombatAction.Attack, true);
+            MenuButton("Defender", "", DiceFaceArt.IconSprite(DieFace.Shield, Color.white), neonB, CombatAction.Defend, true);
+            MenuButton("Habilidad", "Próximamente", DiceFaceArt.BoltSprite(Color.white), new Color(1f, 0.8f, 0.3f), CombatAction.Skill, false);
+            MenuButton("Objeto", "Usar algo de la bolsa", DiceFaceArt.BoltSprite(Color.white), new Color(0.75f, 0.5f, 1f), CombatAction.Item, true);
+            MenuButton("Rescatar", $"Levanta a un caído ({CombatRules.RescuePercent} % PV)", DiceFaceArt.IconSprite(DieFace.Shield, Color.white), new Color(0.4f, 1f, 0.75f), CombatAction.Rescue, true);
+            MenuButton("Huir", "3 dados de huida", DiceFaceArt.IconSprite(DieFace.Run, Color.white), new Color(0.35f, 1f, 0.55f), CombatAction.Flee, true);
+            SetMenuOptions(BeastInstincts.Personajes.FichaCombate.Base(), false, false);
             ShowMenu(false, true);
         }
+
+        /// <summary>Ajusta el menú al personaje que elige: cuántos dados lanza y si puede evolucionar o rescatar.</summary>
+        public void SetMenuOptions(BeastInstincts.Personajes.FichaCombate stats, bool canEvolve, bool canRescue)
+        {
+            float y = -MenuHead;
+            foreach (var b in _menuButtons)
+            {
+                bool show = (b.action != CombatAction.Evolve || canEvolve) && (b.action != CombatAction.Rescue || canRescue);
+                b.rt.gameObject.SetActive(show);
+                if (!show) continue;
+                if (b.action == CombatAction.Attack) b.sub.text = Dice(stats.dadosAtaque, "ataque");
+                else if (b.action == CombatAction.Defend) b.sub.text = Dice(stats.dadosDefensa, "defensa");
+                else if (b.action == CombatAction.Skill) b.sub.text = Dice(stats.dadosHabilidad, "habilidad");
+                Place(b.rt, new Vector2(0, 1), new Vector2(1, 1), new Vector2(22, y - ButtonH), new Vector2(-22, y), true);
+                y -= ButtonH + ButtonGap;
+            }
+            _menuH = -y + 10f;
+            SetMenuRect(1f - _menuGroup.alpha);
+        }
+
+        private static string Dice(int n, string kind) => n == 1 ? $"1 dado de {kind}" : $"{n} dados de {kind}";
 
         // ───────────── Lista de objetos ─────────────
 
@@ -222,12 +247,9 @@ namespace Underveil.CoopBoard.Combat
             Place(d.rectTransform, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(20, 4), new Vector2(-16, 0), true);
         }
 
-        private void MenuButton(string text, string sub, Sprite icon, Color accent, CombatAction action, bool enabled, ref float y)
+        private void MenuButton(string text, string sub, Sprite icon, Color accent, CombatAction action, bool enabled)
         {
-            const float h = 104f;
             var rt = Panel(_menu, "Btn_" + text, Color.white);
-            Place(rt, new Vector2(0, 1), new Vector2(1, 1), new Vector2(22, y - h), new Vector2(-22, y), true);
-            y -= h + 14f;
             var frame = RoundImg(rt, RoundSp, 1.3f);   // el propio botón hace de borde
             frame.color = new Color(accent.r, accent.g, accent.b, enabled ? 0.35f : 0.1f);
             var fill = Panel(rt, "Fill", enabled ? new Color(accent.r * 0.16f + 0.06f, accent.g * 0.16f + 0.05f, accent.b * 0.16f + 0.1f, 1f)
@@ -263,6 +285,8 @@ namespace Underveil.CoopBoard.Combat
             Place(t.rectTransform, new Vector2(0, 0.5f), new Vector2(1, 1), new Vector2(108, -2), new Vector2(-56, -14), true);
             var s = Label(rt, "Sub", sub, 22, TextAlignmentOptions.TopLeft, new Color(1, 1, 1, enabled ? 0.55f : 0.25f));
             Place(s.rectTransform, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(108, 14), new Vector2(-56, -2), true);
+
+            _menuButtons.Add((action, rt, s));
 
             if (enabled)
             {
@@ -304,8 +328,8 @@ namespace Underveil.CoopBoard.Combat
 
         private void SetMenuRect(float hidden)
         {
-            _menu.anchoredPosition = MenuPos + Vector2.right * hidden * 80f;
-            _menu.sizeDelta = new Vector2(MenuW, MenuH);
+            _menu.anchoredPosition = new Vector2(-MenuW - 28f + hidden * 80f, -_menuH * 0.5f);
+            _menu.sizeDelta = new Vector2(MenuW, _menuH);
         }
 
         // ───────────── Botón Continuar ─────────────
@@ -355,27 +379,32 @@ namespace Underveil.CoopBoard.Combat
             _bossLabel.text = $"{name.ToUpper()}   {hp} / {max}";
         }
 
-        public void SetFighter(string id, string name, int hp, int max, bool local, bool fled)
+        public void SetFighter(string id, string name, int hp, int max, bool local, bool fled, float energy = 0f, bool evolved = false)
         {
             if (!_cardsById.TryGetValue(id, out var card))
             {
                 var rt = Panel(_cards, "Card_" + id, Glass);
-                rt.sizeDelta = new Vector2(420, 62);
+                rt.sizeDelta = new Vector2(420, 66);
                 var frame = rt.GetComponent<Image>();
                 rt.gameObject.AddComponent<Outline>().effectColor = local ? neonB : neonA;
                 var bg = Panel(rt, "Bg", new Color(0.2f, 0.05f, 0.08f, 1f));
-                Place(bg, new Vector2(0, 0), new Vector2(1, 0), new Vector2(14, 10), new Vector2(-14, 26), true);
+                Place(bg, new Vector2(0, 0), new Vector2(1, 0), new Vector2(14, 17), new Vector2(-14, 32), true);
                 var fill = Panel(bg, "Fill", new Color(0.3f, 0.95f, 0.45f));
                 Stretch(fill, Vector2.zero, Vector2.zero);
                 var label = Label(rt, "Name", name, 22, TextAlignmentOptions.TopLeft, Color.white, FontStyles.Bold);
                 Place(label.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -34), new Vector2(-10, -5), true);
-                card = (fill, label, frame);
+                var energyBg = Panel(rt, "EnergyBg", new Color(0.16f, 0.12f, 0.04f, 1f));
+                Place(energyBg, new Vector2(0, 0), new Vector2(1, 0), new Vector2(14, 6), new Vector2(-14, 13), true);
+                var energyFill = Panel(energyBg, "Fill", new Color(1f, 0.8f, 0.25f));
+                Stretch(energyFill, Vector2.zero, Vector2.zero);
+                card = (fill, energyFill, label, frame);
                 _cardsById[id] = card;
             }
             float k = max > 0 ? Mathf.Clamp01((float)hp / max) : 0;
             card.fill.anchorMax = new Vector2(k, 1);
             card.fill.GetComponent<Image>().color = Color.Lerp(danger, new Color(0.3f, 0.95f, 0.45f), k);
-            string state = fled ? "  · HUYÓ" : hp <= 0 ? "  · K.O." : "";
+            card.energy.anchorMax = new Vector2(Mathf.Clamp01(energy), 1);
+            string state = fled ? "  · HUYÓ" : hp <= 0 ? "  · CAÍDO" : evolved ? "  · EVOLUCIÓN" : energy >= 1f ? "  · ¡ENERGÍA!" : "";
             card.label.text = $"{name}{(local && name != "Tú" ? " (tú)" : "")}   {hp}/{max}{state}";
             card.frame.color = hp <= 0 || fled ? new Color(0.05f, 0.03f, 0.08f, 0.5f) : Glass;
         }

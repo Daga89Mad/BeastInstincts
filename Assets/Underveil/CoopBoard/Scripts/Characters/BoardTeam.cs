@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using BeastInstincts.Personajes;
 using BeastInstincts.Salas;
 using Underveil.CharacterCreation;
 using UnityEngine;
@@ -19,15 +20,27 @@ namespace Underveil.CoopBoard
                 foreach (var json in SesionPartida.Equipo)
                 {
                     var a = CharacterAppearance.FromJson(json);
-                    if (a != null) team.Add(a);
+                    if (a != null) { a.evolved = false; team.Add(a); }   // solo se evoluciona en combate
                 }
             if (team.Count == 0)
             {
                 CharacterCreationController.TryLoad(out var myLook);
+                if (myLook != null) myLook.evolved = false;
                 team.Add(myLook);
             }
             return team;
         }
+
+        /// <summary>Equipo recibido por la partida (JSON), siempre en su forma base. Puede haber huecos null.</summary>
+        public static CharacterAppearance FromJson(string json)
+        {
+            var a = CharacterAppearance.FromJson(json);
+            if (a != null) a.evolved = false;
+            return a;
+        }
+
+        /// <summary>Ficha de combate de un personaje, a su nivel. Sin datos, la de un personaje nuevo.</summary>
+        public static FichaCombate StatsOf(CharacterAppearance a, bool evolved) => (a ?? new CharacterAppearance()).CombatStats(evolved);
 
         /// <summary>La ficha de la escena más copias hasta tener 'count' personajes en 'list'.</summary>
         public static void Build(List<BoardCharacter> list, BoardCharacter template, int count)

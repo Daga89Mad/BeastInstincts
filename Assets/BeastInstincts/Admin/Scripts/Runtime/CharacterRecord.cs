@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BeastInstincts.Personajes;
 
 namespace BeastInstincts.Admin
 {
@@ -59,12 +60,32 @@ namespace BeastInstincts.Admin
         public int magico;
         public int defensaMagica;
 
+        // Combate (FichaCombate). 0 = registro guardado antes de que existieran: lo completa CharacterSeedData.Upgrade.
+        public int vida;
+        /// <summary>Vida que quita cada espada.</summary>
+        public int danoEspada;
+        public int dadosAtaque, dadosDefensa, dadosMagia, dadosHabilidad;
+
         /// <summary>Última modificación (segundos Unix, UTC).</summary>
         public long actualizado;
 
+        public bool HasCombatData => dadosAtaque > 0;
+
+        public FichaCombate Ficha() => new FichaCombate
+        {
+            vida = vida, danoEspada = danoEspada,
+            dadosAtaque = dadosAtaque, dadosDefensa = dadosDefensa, dadosMagia = dadosMagia, dadosHabilidad = dadosHabilidad
+        };
+
+        public void SetFicha(FichaCombate f)
+        {
+            vida = f.vida; danoEspada = f.danoEspada;
+            dadosAtaque = f.dadosAtaque; dadosDefensa = f.dadosDefensa; dadosMagia = f.dadosMagia; dadosHabilidad = f.dadosHabilidad;
+        }
+
         public static CharacterRecord CreateNew()
         {
-            return new CharacterRecord
+            var r = new CharacterRecord
             {
                 id = Guid.NewGuid().ToString("N"),
                 nombre = "",
@@ -72,6 +93,8 @@ namespace BeastInstincts.Admin
                 evolucion = 0,
                 fuerza = 10, defensa = 10, ataque = 10, magico = 10, defensaMagica = 10
             };
+            r.SetFicha(FichaCombate.Base());
+            return r;
         }
 
         public CharacterRecord Clone()
@@ -89,6 +112,12 @@ namespace BeastInstincts.Admin
             ataque = ClampStat(ataque);
             magico = ClampStat(magico);
             defensaMagica = ClampStat(defensaMagica);
+            vida = Math.Max(1, ClampStat(vida));
+            danoEspada = Math.Max(1, ClampStat(danoEspada));
+            dadosAtaque = FichaCombate.Dados(dadosAtaque);
+            dadosDefensa = FichaCombate.Dados(dadosDefensa);
+            dadosMagia = FichaCombate.Dados(dadosMagia);
+            dadosHabilidad = FichaCombate.Dados(dadosHabilidad);
         }
 
         private static int ClampStat(int v) => Math.Max(MinStat, Math.Min(MaxStat, v));
@@ -113,6 +142,12 @@ namespace BeastInstincts.Admin
                 { "ataque", ataque },
                 { "magico", magico },
                 { "defensaMagica", defensaMagica },
+                { "vida", vida },
+                { "danoEspada", danoEspada },
+                { "dadosAtaque", dadosAtaque },
+                { "dadosDefensa", dadosDefensa },
+                { "dadosMagia", dadosMagia },
+                { "dadosHabilidad", dadosHabilidad },
                 { "actualizado", actualizado }
             };
         }
@@ -128,6 +163,12 @@ namespace BeastInstincts.Admin
             r.ataque = GetInt(d, "ataque");
             r.magico = GetInt(d, "magico");
             r.defensaMagica = GetInt(d, "defensaMagica");
+            r.vida = GetInt(d, "vida");
+            r.danoEspada = GetInt(d, "danoEspada");
+            r.dadosAtaque = GetInt(d, "dadosAtaque");
+            r.dadosDefensa = GetInt(d, "dadosDefensa");
+            r.dadosMagia = GetInt(d, "dadosMagia");
+            r.dadosHabilidad = GetInt(d, "dadosHabilidad");
             r.actualizado = GetLong(d, "actualizado");
             return r;
         }
@@ -144,7 +185,10 @@ namespace BeastInstincts.Admin
         private static int GetInt(IDictionary<string, object> d, string key) => (int)GetLong(d, key);
     }
 
-    /// <summary>Personajes de partida (los siete modelos actuales). Valores orientativos para ajustar en el administrador.</summary>
+    /// <summary>
+    /// Personajes de partida: los cuatro jugables y sus evoluciones. Valores orientativos para ajustar en el administrador.
+    /// Cada evolución lleva escrito el doble que su forma base y un dado más de cada tipo; nada se multiplica al jugar.
+    /// </summary>
     public static class CharacterSeedData
     {
         public static List<CharacterRecord> Create()
@@ -152,23 +196,77 @@ namespace BeastInstincts.Admin
             return new List<CharacterRecord>
             {
                 Make("ronin-pup",             "Ronin Pup",        Raza.Canidae,   0, 12, 10, 12,  6,  8),
-                Make("ronin-shiba",           "Ronin Shiba",      Raza.Canidae,   1, 18, 15, 18,  9, 12),
+                Make("ronin-shiba",           "Ronin Shiba",      Raza.Canidae,   1, 24, 20, 24, 12, 16),
                 Make("ronin-whiskers",        "Ronin Whiskers",   Raza.Felidae,   0, 10,  8, 14,  8,  8),
-                Make("ronin-whiskers-evo",    "Ronin Whiskers",   Raza.Felidae,   1, 15, 12, 21, 12, 12),
+                Make("ronin-whiskers-evo",    "Ronin Whiskers",   Raza.Felidae,   1, 20, 16, 28, 16, 16),
                 Make("wandering-monkey-monk", "Monje Errante",    Raza.Hominidae, 0,  9,  9,  9, 13, 11),
-                Make("ape-sentinel",          "Simio Centinela",  Raza.Hominidae, 1, 14, 14, 14, 19, 16),
+                Make("ape-sentinel",          "Simio Centinela",  Raza.Hominidae, 1, 18, 18, 18, 26, 22),
                 Make("gentle-grizzly",        "Gentle Grizzly",   Raza.Ursidae,   0, 15, 14, 11,  5,  9),
+                Make("gentle-grizzly-evo",    "Gentle Grizzly",   Raza.Ursidae,   1, 30, 28, 22, 10, 18),
             };
+        }
+
+        /// <summary>Modelo jugable (CharacterModelDefinition.id) → registro de su forma base y de su evolución.</summary>
+        private static readonly (string model, string baseId, string evoId)[] Pairs =
+        {
+            ("canidae.roninpup",              "ronin-pup",             "ronin-shiba"),
+            ("felidae.roninwhiskers",         "ronin-whiskers",        "ronin-whiskers-evo"),
+            ("hominidae.wanderingmonkeymonk", "wandering-monkey-monk", "ape-sentinel"),
+            ("ursidae.gentlegrizzly",         "gentle-grizzly",        "gentle-grizzly-evo"),
+        };
+
+        /// <summary>Registro de un modelo jugable (null si es un modelo nuevo que no está en la tabla).</summary>
+        public static string RecordIdFor(string modelId, bool evolved)
+        {
+            foreach (var p in Pairs) if (p.model == modelId) return evolved ? p.evoId : p.baseId;
+            return null;
+        }
+
+        /// <summary>
+        /// Completa los registros guardados antes de que existieran los dados: les pone su ficha de combate y deja escrito
+        /// en cada evolución el doble de lo que tiene ahora su forma base. Solo toca registros sin dados, así que no pisa
+        /// lo que se ajuste después. Devuelve los que hay que guardar.
+        /// </summary>
+        public static List<CharacterRecord> Upgrade(List<CharacterRecord> records)
+        {
+            var old = records.FindAll(r => !r.HasCombatData);
+            if (old.Count == 0) return old;
+            foreach (var r in old) r.SetFicha(r.evolucion > 0 ? FichaCombate.Evolucion() : FichaCombate.Base());
+            foreach (var p in Pairs)
+            {
+                var from = records.Find(r => r.id == p.baseId);
+                if (from == null || !old.Contains(from)) continue;
+                var evo = records.Find(r => r.id == p.evoId);
+                if (evo == null)
+                {
+                    evo = from.Clone();
+                    evo.id = p.evoId;
+                    evo.evolucion = 1;
+                    evo.SetFicha(FichaCombate.Evolucion());
+                    records.Add(evo);
+                    old.Add(evo);
+                }
+                else if (!old.Contains(evo)) continue;
+                evo.fuerza = from.fuerza * 2;
+                evo.defensa = from.defensa * 2;
+                evo.ataque = from.ataque * 2;
+                evo.magico = from.magico * 2;
+                evo.defensaMagica = from.defensaMagica * 2;
+                evo.Clamp();
+            }
+            return old;
         }
 
         private static CharacterRecord Make(string id, string nombre, Raza raza, int evo,
             int fuerza, int defensa, int ataque, int magico, int defensaMagica)
         {
-            return new CharacterRecord
+            var r = new CharacterRecord
             {
                 id = id, nombre = nombre, raza = raza, evolucion = evo,
                 fuerza = fuerza, defensa = defensa, ataque = ataque, magico = magico, defensaMagica = defensaMagica
             };
+            r.SetFicha(evo > 0 ? FichaCombate.Evolucion() : FichaCombate.Base());
+            return r;
         }
     }
 }

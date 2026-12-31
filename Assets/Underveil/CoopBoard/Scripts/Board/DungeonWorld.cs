@@ -13,7 +13,13 @@ namespace Underveil.CoopBoard
         public string returnScene;
         /// <summary>Vida y daño por espada. 0 = los de un jefe normal.</summary>
         public int maxHp, swordDamage;
-        public BossInfo(string name, Color color, string returnScene) { this.name = name; this.color = color; this.returnScene = returnScene; maxHp = swordDamage = 0; }
+        /// <summary>Dados que lanza al atacar y al defenderse.</summary>
+        public int attackDice, defenseDice;
+        public BossInfo(string name, Color color, int attackDice, int defenseDice)
+        {
+            this.name = name; this.color = color; this.attackDice = attackDice; this.defenseDice = defenseDice;
+            returnScene = null; maxHp = swordDamage = 0;
+        }
     }
 
     /// <summary>
@@ -56,11 +62,11 @@ namespace Underveil.CoopBoard
         // returnScene se rellena en TryBoss: depende de la partida
         private static readonly Dictionary<string, BossInfo> Bosses = new Dictionary<string, BossInfo>
         {
-            [Boss] = new BossInfo("Centinela del Velo", new Color(1f, 0.1f, 0.15f), null),
-            [BossBlue] = new BossInfo("Guardián Abisal", new Color(0.15f, 0.4f, 1f), null),
-            [BossGreen] = new BossInfo("Coloso Esmeralda", new Color(0.15f, 0.95f, 0.35f), null),
-            [FinalBoss] = new BossInfo("Soberano del Velo", new Color(0.65f, 0.2f, 1f), null),
-            [Ambush] = new BossInfo(null, default, null),   // lo rellena TryBoss con el enemigo de la mazmorra
+            [Boss] = new BossInfo("Centinela del Velo", new Color(1f, 0.1f, 0.15f), 3, 3),
+            [BossBlue] = new BossInfo("Guardián Abisal", new Color(0.15f, 0.4f, 1f), 3, 3),
+            [BossGreen] = new BossInfo("Coloso Esmeralda", new Color(0.15f, 0.95f, 0.35f), 3, 3),
+            [FinalBoss] = new BossInfo("Soberano del Velo", new Color(0.65f, 0.2f, 1f), 5, 5),
+            [Ambush] = new BossInfo(null, default, 2, 2),   // lo rellena TryBoss con el enemigo de la mazmorra
         };
 
         private static readonly Dictionary<string, string> Names = new Dictionary<string, string>
@@ -128,6 +134,8 @@ namespace Underveil.CoopBoard
                 info.color = enemy.color;
                 info.maxHp = enemy.maxHp;
                 info.swordDamage = enemy.swordDamage;
+                info.attackDice = enemy.attackDice;
+                info.defenseDice = enemy.defenseDice;
                 if (Application.isPlaying) info.returnScene = DungeonMap.FightRoom;
                 return true;
             }
