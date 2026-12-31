@@ -150,6 +150,7 @@ descubiertas y le dice al mapa en qué sala está el compañero.
 - **Mezcla química** (`ChemistryMix`): 6 tubos de 4 partes, 4 llenos con 4 colores mezclados y 2 vacíos. Se toca un tubo y luego otro para
   verter, solo sobre el mismo color o en un tubo vacío. Se puede deshacer y reiniciar. La mezcla inicial siempre tiene solución. Los tubos y los líquidos son
   imágenes renderizadas con materiales físicos, por capas (`CoopBoard/Resources/Puzzles/MezclaQuimica`).
+  En la secuencia de luces, cada panel es una imagen apagada y otra encendida encima (`CoopBoard/Resources/Puzzles/SecuenciaLuces`).
 - Para añadir otro minijuego: `DoorPuzzle` (qué hay que tocar está en su comentario). El que lleva cada puerta se sortea.
 
 ## Combate: dados, energía, evolución y caídos

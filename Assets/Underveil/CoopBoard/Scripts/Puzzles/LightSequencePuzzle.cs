@@ -6,18 +6,18 @@ using UnityEngine.UI;
 
 namespace Underveil.CoopBoard
 {
-    /// <summary>Secuencia de luces (reglas en LightSequence): 6 paneles de colores en 2 filas de 3, cada uno con su sonido.</summary>
+    /// <summary>Secuencia de luces (reglas en LightSequence): 6 paneles de colores en 2 filas de 3, cada uno con su sonido.
+    /// Cada panel son dos imágenes renderizadas con materiales físicos (marco de metal, lente de plástico y LED): apagado y, encima, encendido.</summary>
     public class LightSequencePuzzle : DoorPuzzle
     {
         private const float PanelSize = 300f, Gap = 24f, Bar = 84f;
+        private const float ImageSize = 340f;   // la imagen es mayor que el panel: el margen es para el halo de luz
         private const float LightOn = 0.45f, LightOff = 0.18f, Tapped = 0.22f, Pause = 0.8f;
+        private const float FadeIn = 0.05f, FadeOut = 0.14f;   // el LED no se enciende ni se apaga de golpe
         private const int SampleRate = 44100;
 
-        private static readonly Color[] Colors =
-        {
-            new Color(1f, 0.25f, 0.25f), new Color(1f, 0.8f, 0.15f), new Color(0.3f, 1f, 0.4f),
-            new Color(0.2f, 0.75f, 1f), new Color(0.65f, 0.35f, 1f), new Color(1f, 0.45f, 0.85f),
-        };
+        private const string Images = "Puzzles/SecuenciaLuces/Panel";
+
         // Notas que suenan bien en cualquier orden (pentatónica de do)
         private static readonly float[] Notes = { 261.6f, 293.7f, 329.6f, 392f, 440f, 523.3f };
 
@@ -25,7 +25,7 @@ namespace Underveil.CoopBoard
         private static readonly Color Red = new Color(1f, 0.3f, 0.3f);
         private static readonly Color Dim = new Color(1f, 1f, 1f, 0.6f);
 
-        private readonly Image[] _panels = new Image[LightSequence.Panels];
+        private readonly RawImage[] _lit = new RawImage[LightSequence.Panels];   // imagen del panel encendido
         private readonly float[] _glow = new float[LightSequence.Panels];   // segundos que le quedan encendido
         private readonly AudioClip[] _sounds = new AudioClip[LightSequence.Panels];
         private readonly Image[] _rounds = new Image[LightSequence.Rounds];
@@ -60,17 +60,30 @@ namespace Underveil.CoopBoard
                 _rounds[i].raycastTarget = false;
             }
 
-            for (int i = 0; i < _panels.Length; i++)
+            for (int i = 0; i < _lit.Length; i++)
             {
                 int panel = i;
                 float x = i % 3 * (PanelSize + Gap) + 6, y = -Bar - i / 3 * (PanelSize + Gap);
-                var rt = UiKit.Panel(area, "Panel" + i, Color.black);
+                var rt = UiKit.Panel(area, "Panel" + i, Color.clear);   // solo recoge el toque
                 UiKit.Offsets(rt, top, top, new Vector2(x, y - PanelSize), new Vector2(x + PanelSize, y));
-                _panels[i] = UiKit.RoundImg(rt, UiKit.Round);
+                Picture(rt, "Off", Images + i + "Apagado");
+                _lit[i] = Picture(rt, "On", Images + i + "Encendido");
+                _lit[i].color = new Color(1, 1, 1, 0);
                 PuzzleTap.Add(rt.gameObject, () => Press(panel));
                 _sounds[i] = Tone("Panel" + i, Notes[i], 0.45f);
             }
             StartCoroutine(Show(Pause));
+        }
+
+        private static RawImage Picture(RectTransform panel, string name, string path)
+        {
+            var rt = new GameObject(name, typeof(RectTransform), typeof(RawImage)).GetComponent<RectTransform>();
+            rt.SetParent(panel, false);
+            rt.sizeDelta = new Vector2(ImageSize, ImageSize);
+            var image = rt.GetComponent<RawImage>();
+            image.texture = Resources.Load<Texture2D>(path);
+            image.raycastTarget = false;
+            return image;
         }
 
         /// <summary>Enseña la secuencia de la ronda y le da el turno al jugador.</summary>
@@ -126,11 +139,13 @@ namespace Underveil.CoopBoard
 
         private void Update()
         {
-            for (int i = 0; i < _panels.Length; i++)
+            for (int i = 0; i < _lit.Length; i++)
             {
-                if (_panels[i] == null) return;   // todavía no se ha dibujado
+                if (_lit[i] == null) return;   // todavía no se ha dibujado
                 _glow[i] -= Time.unscaledDeltaTime;
-                _panels[i].color = _glow[i] > 0 ? Color.Lerp(Colors[i], Color.white, 0.25f) : Color.Lerp(Color.black, Colors[i], 0.25f);
+                bool on = _glow[i] > 0;
+                float alpha = Mathf.MoveTowards(_lit[i].color.a, on ? 1f : 0f, Time.unscaledDeltaTime / (on ? FadeIn : FadeOut));
+                _lit[i].color = new Color(1, 1, 1, alpha);
             }
         }
 
