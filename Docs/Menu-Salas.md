@@ -133,7 +133,7 @@ descubiertas y le dice al mapa en qué sala está el compañero.
 - **Dados.** Cada personaje tiene dados de ataque, defensa, magia y habilidad (`FichaCombate`): 2 de cada
   en el nivel 1 y uno más por nivel (`PersonajeJugador.nivel`; todavía nada lo sube). Atacar lanza los de ataque y
   Defender los de defensa. Magia y habilidad se guardan, pero aún no tienen acción. Tope: 8 dados.
-- **Enemigos.** Jefes de planta 3 dados, jefe final 5 (`DungeonWorld.Bosses`), criaturas y drones 2 (`DungeonCatalog`).
+- **Enemigos.** Jefes de planta 3 dados y 60 de daño por espada; jefe final 5 dados y 40 (`DungeonWorld.Bosses`), criaturas y drones 2 (`DungeonCatalog`).
 - **Energía.** Cada dado con espada del enemigo que ataca a un personaje le suma 1, aunque la pare con escudos. Las
   espadas que saca él al atacar también suman. Con 6 (`CombatRules.EnergyToEvolve`) sale el botón Evolucionar.
 - **Evolución.** No gasta la acción y dura hasta el final del combate. Usa la ficha del registro evolucionado: un dado

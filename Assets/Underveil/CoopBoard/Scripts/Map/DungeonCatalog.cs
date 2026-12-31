@@ -16,7 +16,7 @@ namespace Underveil.CoopBoard
         public float height, fightHeight;
         public Color color;
         public int maxHp;
-        /// <summary>Daño por cada espada que saca el enemigo (los jefes hacen 25).</summary>
+        /// <summary>Daño por cada espada que saca el enemigo (los jefes, en DungeonWorld).</summary>
         public int swordDamage;
         /// <summary>Dados que lanza al atacar y al defenderse.</summary>
         public int attackDice = 2, defenseDice = 2;
