@@ -34,6 +34,17 @@ namespace Underveil.CoopBoard
             if (_state != null) _state.sharedJson = json;   // no hace falta avisar: es lo que ya tiene quien lo guarda
             return Task.CompletedTask;
         }
+
+        public Task SaveHealthAsync(string playerId, System.Collections.Generic.IReadOnlyDictionary<int, int> hps)
+        {
+            if (playerId == LocalPlayerId) TeamHealth.Set(hps);
+            if (_state != null && _state.players.TryGetValue(playerId, out var p))
+            {
+                TeamHealth.Apply(p.hps, hps);
+                Publish();
+            }
+            return Task.CompletedTask;
+        }
         public event Action<CoopMatchState> OnStateChanged;
         public event Action<string> OnError;
 
@@ -44,7 +55,7 @@ namespace Underveil.CoopBoard
         {
             _state = new CoopMatchState { matchId = matchId, requiredPlayers = simulatePartner ? 2 : 1 };
             _state.players[LocalPlayerId] = new CoopPlayerState
-            { id = LocalPlayerId, name = playerName, slot = 0, x = startA.x, y = startA.y, appearanceJson = appearanceJson,
+            { id = LocalPlayerId, name = playerName, slot = 0, x = startA.x, y = startA.y, appearanceJson = appearanceJson, hps = TeamHealth.All,
               scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name };
             Publish();
             if (simulatePartner) StartCoroutine(PartnerJoin(startB));

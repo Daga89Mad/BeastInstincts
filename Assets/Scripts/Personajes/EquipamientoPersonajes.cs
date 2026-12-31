@@ -132,6 +132,7 @@ namespace BeastInstincts.Personajes
             if (m == null || m.id != modelId) return null;
             var p = PersonajeJugador.DesdeApariencia(_c.BuildAppearance(), m.displayName);
             p.activo = IsActive(modelId);
+            if (_coleccion.TryGetValue(modelId, out var guardado)) p.nivel = guardado.nivel;
             return p;
         }
 

@@ -5,6 +5,7 @@
 //     con el equipamiento guardado). Si tiene menos de 3 activos, completa
 //     con otros personajes.
 //   · "Cambiar" sustituye uno de ellos por otro personaje.
+//   · "Ver evolución" enseña su evolución, pero no se puede elegir: se evoluciona en combate.
 //   2) Sala: "BUSCAR SALA" abre la ventana para crear sala o entrar en una
 //      pública (en campaña, "JUGAR" crea una sala privada y empieza).
 //   · "EMPEZAR" guarda los 3 personajes en la sala y marca al jugador como
@@ -51,7 +52,7 @@ namespace BeastInstincts.Salas
         // barra arriba y tarjetas abajo. Lo que queda es la vista 3D.
         const float AnchoIzquierda = 0.70f;
         const float AltoBarra = 0.13f;
-        const float AltoTarjetas = 0.36f;
+        const float AltoTarjetas = 0.42f;
 
         const int TamEquipo = 3;
 
@@ -66,6 +67,8 @@ namespace BeastInstincts.Salas
         readonly Text[] _nombres = new Text[TamEquipo];
         readonly Text[] _detalles = new Text[TamEquipo];
         readonly Button[] _btnCambiar = new Button[TamEquipo];
+        readonly Button[] _btnEvolucion = new Button[TamEquipo];
+        readonly bool[] _verEvolucion = new bool[TamEquipo];   // solo vista previa: se evoluciona en combate
         GameObject _vCambiar;
         Text _tituloCambiar;
         RectTransform _listaCambiar;
@@ -103,7 +106,9 @@ namespace BeastInstincts.Salas
                 }
                 _uid = JugadorService.Uid;
                 if (JugadorService.Perfil == null) await JugadorService.CargarPerfilAsync();
+                var fichas = FichasPersonajes.CargarAsync();   // valores del administrador
                 _coleccion = await PersonajesService.CargarAsync();
+                await fichas;
                 if (this == null) return;
                 MontarEquipoInicial();
                 PintarEquipo();
@@ -166,14 +171,31 @@ namespace BeastInstincts.Salas
 
         void PintarEquipo()
         {
+            foreach (var p in _equipo)
+            {
+                p.evolucionado = false;   // de cuando se podía elegir la evolución
+                FichasPersonajes.Completar(p);
+            }
             for (int i = 0; i < TamEquipo; i++)
             {
                 var p = i < _equipo.Count ? _equipo[i] : null;
                 _nombres[i].text = p != null ? p.nombre : "—";
-                _detalles[i].text = p != null ? Detalle(p) : "";
-                MostrarEnVista(i, p);
+                PintarForma(i);
             }
             RefrescarBotones();
+        }
+
+        /// Forma base o vista previa de la evolución de un hueco, con sus dados.
+        void PintarForma(int i)
+        {
+            var p = i < _equipo.Count ? _equipo[i] : null;
+            bool evo = _verEvolucion[i] && p != null;
+            var f = p == null ? null : (evo ? p.fichaEvolucion : p.ficha).ConNivel(p.nivel);
+            _detalles[i].text = p == null ? ""
+                : $"{(evo ? "Evolución: se consigue en combate" : Detalle(p))}\nNivel {p.nivel} · Vida {f.vida}\n" +
+                  $"Dados: ataque {f.dadosAtaque} · defensa {f.dadosDefensa}\nmagia {f.dadosMagia} · habilidad {f.dadosHabilidad}";
+            TextoBoton(_btnEvolucion[i], evo ? "VER FORMA BASE" : "VER EVOLUCIÓN");
+            MostrarEnVista(i, p, evo);
         }
 
         string Detalle(PersonajeJugador p)
@@ -186,8 +208,7 @@ namespace BeastInstincts.Salas
                 var item = database != null ? database.FindItem(p.Equipo(s)) : null;
                 if (item != null) piezas.Add(item.displayName);
             }
-            var forma = p.evolucionado ? "Evolución" : "Forma base";
-            return $"{familia} · {forma}\n{(piezas.Count > 0 ? string.Join(", ", piezas) : "Sin equipamiento")}";
+            return $"{familia}\n{(piezas.Count > 0 ? string.Join(", ", piezas) : "Sin equipamiento")}";
         }
 
         void AbrirCambiar(int hueco)
@@ -215,6 +236,7 @@ namespace BeastInstincts.Salas
                 var elegido = p;
                 var b = Boton("Elegir", fila, "ELEGIR", Verde, Color.white, 32, () =>
                 {
+                    _verEvolucion[hueco] = false;
                     if (hueco < _equipo.Count) _equipo[hueco] = elegido; else _equipo.Add(elegido);
                     _vCambiar.SetActive(false);
                     PintarEquipo();
@@ -494,13 +516,13 @@ namespace BeastInstincts.Salas
             }
         }
 
-        void MostrarEnVista(int i, PersonajeJugador p)
+        void MostrarEnVista(int i, PersonajeJugador p, bool evolucion)
         {
             var v = _vistas[i];
             if (v == null) return;
             var baseModel = p != null && database != null ? database.FindModel(p.modelo) : null;
             if (baseModel == null) { v.Clear(); return; }
-            var modelo = p.evolucionado && baseModel.evolution != null ? baseModel.evolution : baseModel;
+            var modelo = evolucion && baseModel.evolution != null ? baseModel.evolution : baseModel;
             int color = Mathf.Max(0, modelo.colorVariants.FindIndex(c => c.id == p.color));
             v.Clear();
             v.ShowModel(modelo, color);
@@ -578,8 +600,14 @@ namespace BeastInstincts.Salas
                 Alto(_nombres[i].gameObject, 56);
                 _detalles[i] = Texto("Detalle", tarjeta, "", 24, Gris, TextAnchor.UpperCenter);
                 Flexible(_detalles[i].gameObject, 1, 1);
+                _btnEvolucion[i] = Boton("Evolucion", tarjeta, "VER EVOLUCIÓN", BotonGris, TextoCol, 26, () =>
+                {
+                    _verEvolucion[hueco] = !_verEvolucion[hueco];
+                    PintarForma(hueco);
+                });
+                Alto(_btnEvolucion[i].gameObject, 58);
                 _btnCambiar[i] = Boton("Cambiar", tarjeta, "CAMBIAR", BotonGris, TextoCol, 30, () => AbrirCambiar(hueco));
-                Alto(_btnCambiar[i].gameObject, 80);
+                Alto(_btnCambiar[i].gameObject, 64);
             }
 
             // Columna de la sala

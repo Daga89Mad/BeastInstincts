@@ -56,7 +56,10 @@ namespace Underveil.CharacterCreation
         public int ModelIndex { get; private set; }
         public int VariantIndex { get; private set; }
         public string CharacterName { get; private set; } = "";
-        /// <summary>True si se muestra la forma evolucionada del modelo.</summary>
+        /// <summary>
+        /// True si se está viendo la forma evolucionada. Es solo una vista previa: se evoluciona durante el combate, así que
+        /// ni se guarda ni se puede cambiar su color o su equipo, y al volver a la forma base todo sigue como estaba.
+        /// </summary>
         public bool Evolved { get; private set; }
 
         // -1 = sin objeto en ese hueco.
@@ -76,7 +79,7 @@ namespace Underveil.CharacterCreation
 
         public ColorVariant CurrentVariant => CurrentModel != null ? CurrentModel.GetVariant(VariantIndex) : null;
 
-        public bool CanConfirm => CurrentModel != null && (equipmentMode || !string.IsNullOrWhiteSpace(CharacterName));
+        public bool CanConfirm => CurrentModel != null && !Evolved && (equipmentMode || !string.IsNullOrWhiteSpace(CharacterName));
 
         private void Start()
         {
@@ -113,33 +116,52 @@ namespace Underveil.CharacterCreation
         private void ChangeModel(int dir)
         {
             if (CurrentFamily == null || !CurrentFamily.HasModels) return;
+            LeaveEvolutionPreview();
             RememberEquipment();
             int count = CurrentFamily.models.Count;
             ModelIndex = (ModelIndex + dir + count) % count;
             VariantIndex = 0;
-            if (!CanEvolve) Evolved = false;
             DropUnavailableItems();
             if (equipmentMode) ApplySavedForCurrentModel();
             RefreshPreview(true);
         }
 
         // ---------- Evolución ----------
-        /// <summary>Cambia entre la forma base y la evolucionada.</summary>
+        private int _baseVariant;
+        private Dictionary<EquipmentSlot, int> _baseEquip;
+
+        /// <summary>Enseña la evolución del modelo, o vuelve a la forma base. No la elige.</summary>
         public void ToggleEvolution()
         {
             if (!CanEvolve) return;
-            RememberEquipment();
-            Evolved = !Evolved;
-            VariantIndex = 0;
-            // Los trajes de cada forma son distintos: se quitan los que no existen en la nueva.
-            DropUnavailableItems();
+            if (Evolved) LeaveEvolutionPreview();
+            else
+            {
+                string color = CurrentVariant != null ? CurrentVariant.id : "";
+                _baseVariant = VariantIndex;
+                _baseEquip = new Dictionary<EquipmentSlot, int>(_equipIndex);
+                RememberEquipment();
+                Evolved = true;
+                VariantIndex = Mathf.Max(0, CurrentModel.colorVariants.FindIndex(v => v.id == color));
+                // Los trajes de cada forma son distintos: se quitan los que no existen en la nueva.
+                DropUnavailableItems();
+            }
             RefreshPreview(true);
+        }
+
+        /// <summary>Vuelve a la forma base con el color y el equipo que tenía.</summary>
+        private void LeaveEvolutionPreview()
+        {
+            if (!Evolved) return;
+            Evolved = false;
+            VariantIndex = _baseVariant;
+            foreach (var kv in _baseEquip) _equipIndex[kv.Key] = kv.Value;
         }
 
         // ---------- Color ----------
         public void SelectVariant(int index)
         {
-            if (CurrentModel == null) return;
+            if (CurrentModel == null || Evolved) return;
             VariantIndex = Mathf.Clamp(index, 0, CurrentModel.colorVariants.Count - 1);
             if (preview != null) preview.ApplyVariant(VariantIndex);
             OnStateChanged?.Invoke();
@@ -169,6 +191,7 @@ namespace Underveil.CharacterCreation
 
         private void CycleItem(EquipmentSlot slot, int dir)
         {
+            if (Evolved) return;   // vista previa
             var items = GetItems(slot);
             // Opciones: -1 (nada) + cada item.
             int total = items.Count + 1;
@@ -219,7 +242,7 @@ namespace Underveil.CharacterCreation
 
             CurrentFamily = playable[UnityEngine.Random.Range(0, playable.Count)];
             ModelIndex = UnityEngine.Random.Range(0, CurrentFamily.models.Count);
-            Evolved = CanEvolve && UnityEngine.Random.value < 0.5f;
+            Evolved = false;
             VariantIndex = UnityEngine.Random.Range(0, Mathf.Max(1, CurrentModel.colorVariants.Count));
             foreach (EquipmentSlot s in Enum.GetValues(typeof(EquipmentSlot)))
                 _equipIndex[s] = UnityEngine.Random.Range(-1, GetItems(s).Count);
@@ -227,14 +250,25 @@ namespace Underveil.CharacterCreation
         }
 
         // ---------- Confirmar / guardar ----------
+        /// <summary>El personaje elegido, siempre en su forma base (aunque se esté viendo la evolución).</summary>
         public CharacterAppearance BuildAppearance()
         {
+            if (Evolved)
+            {
+                int variant = VariantIndex;
+                var equip = new Dictionary<EquipmentSlot, int>(_equipIndex);
+                LeaveEvolutionPreview();
+                var chosen = BuildAppearance();
+                Evolved = true;
+                VariantIndex = variant;
+                foreach (var kv in equip) _equipIndex[kv.Key] = kv.Value;
+                return chosen;
+            }
             var a = new CharacterAppearance
             {
                 characterName = CharacterName.Trim(),
                 family = CurrentFamily != null ? CurrentFamily.family.ToString() : "",
                 modelId = BaseModel != null ? BaseModel.id : "",
-                evolved = Evolved && CanEvolve,
                 colorId = CurrentVariant != null ? CurrentVariant.id : "",
                 createdAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             };
@@ -255,7 +289,7 @@ namespace Underveil.CharacterCreation
             RefreshPreview(true);
         }
 
-        /// <summary>Forma, color y equipamiento guardados del modelo actual (o todo vacío).</summary>
+        /// <summary>Color y equipamiento guardados del modelo actual (o todo vacío).</summary>
         private void ApplySavedForCurrentModel()
         {
             _beforeChange = null;
@@ -267,7 +301,6 @@ namespace Underveil.CharacterCreation
             if (handler == null || model == null) return;
             var a = handler.GetSaved(model.id);
             if (a == null) return;
-            Evolved = a.evolved && CanEvolve;
             if (CurrentModel != null)
                 VariantIndex = Mathf.Max(0, CurrentModel.colorVariants.FindIndex(v => v.id == a.colorId));
             foreach (EquipmentSlot s in Enum.GetValues(typeof(EquipmentSlot)))
@@ -343,7 +376,6 @@ namespace Underveil.CharacterCreation
             {
                 int mi = CurrentFamily.models.FindIndex(m => m != null && m.id == a.modelId);
                 ModelIndex = Mathf.Max(0, mi);
-                Evolved = a.evolved && CanEvolve;
                 int vi = CurrentModel.colorVariants.FindIndex(v => v.id == a.colorId);
                 VariantIndex = Mathf.Max(0, vi);
                 foreach (EquipmentSlot s in Enum.GetValues(typeof(EquipmentSlot)))

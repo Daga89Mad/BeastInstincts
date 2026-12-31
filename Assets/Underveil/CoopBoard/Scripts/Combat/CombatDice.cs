@@ -2,35 +2,37 @@ using System;
 
 namespace Underveil.CoopBoard.Combat
 {
-    /// <summary>Item: usar un consumible de la bolsa (ChestLoot.Items); gasta la acción de la ronda.</summary>
-    public enum CombatAction { Attack = 0, Defend = 1, Flee = 2, Skill = 3, Item = 4 }
+    /// <summary>
+    /// Item: usar un consumible de la bolsa (ChestLoot.Items). Rescue: levantar a un compañero caído. Los dos gastan la
+    /// acción de la ronda. Evolve no gasta la acción: es solo el botón del menú, y viaja junto a la acción elegida.
+    /// </summary>
+    public enum CombatAction { Attack = 0, Defend = 1, Flee = 2, Skill = 3, Item = 4, Rescue = 5, Evolve = 6 }
 
     /// <summary>Caras que pueden salir en los dados de combate y de huida.</summary>
     public enum DieFace { Sword, Shield, Blank, Run, Stumble }
 
     /// <summary>
     /// Reglas de los dados del combate contra el jefe.
-    ///  · Dado de combate (5 dados): 2 espadas, 2 escudos, 2 guiones.
+    ///  · Dado de combate: 2 espadas, 2 escudos, 2 guiones. Cuántos se lanzan depende de cada uno: los personajes usan
+    ///    sus dados de ataque o de defensa (FichaCombate, según su nivel) y los enemigos los suyos.
     ///  · Dado de huida (3 dados): 2 corriendo, 3 tropezando, 1 guion.
     /// Incluye la codificación de acción + caras en un entero, para mandarlo por el campo
     /// "lastRoll" de la partida (Firebase) sin cambiar el backend.
     /// </summary>
     public static class CombatDice
     {
-        public const int CombatDiceCount = 5;
+        public const int MaxDice = BeastInstincts.Personajes.FichaCombate.MaxDados;
         public const int FleeDiceCount = 3;
 
         public static readonly DieFace[] CombatFaces = { DieFace.Sword, DieFace.Sword, DieFace.Shield, DieFace.Shield, DieFace.Blank, DieFace.Blank };
         public static readonly DieFace[] FleeFaces = { DieFace.Run, DieFace.Run, DieFace.Stumble, DieFace.Stumble, DieFace.Stumble, DieFace.Blank };
 
         public static DieFace[] FacesFor(CombatAction a) => a == CombatAction.Flee ? FleeFaces : CombatFaces;
-        public static int CountFor(CombatAction a) =>
-            a == CombatAction.Flee ? FleeDiceCount : a == CombatAction.Item ? 0 : CombatDiceCount;
 
-        /// <summary>Tira los dados de una acción. Devuelve el índice de cara (0..5) de cada dado.</summary>
-        public static int[] Roll(CombatAction a, Random rng)
+        /// <summary>Tira 'count' dados. Devuelve el índice de cara (0..5) de cada uno.</summary>
+        public static int[] Roll(int count, Random rng)
         {
-            var r = new int[CountFor(a)];
+            var r = new int[Math.Max(0, Math.Min(MaxDice, count))];
             for (int i = 0; i < r.Length; i++) r[i] = rng.Next(6);
             return r;
         }
@@ -48,15 +50,19 @@ namespace Underveil.CoopBoard.Combat
             Count(CombatAction.Flee, faces, DieFace.Run) > Count(CombatAction.Flee, faces, DieFace.Stumble);
 
         // ───────────── Codificación para la red ─────────────
-        // código = 1 + acción * 46656 + Σ cara_i * 6^i   (0 = sin tirada)
+        // código = 1 + ((evoluciona * 8 + acción) * 16 + nº de dados) * 6^8 + Σ cara_i * 6^i   (0 = sin tirada)
 
-        private const int Span = 46656;   // 6^6, sobra para 5 dados
+        private const int Span = 1679616;   // 6^MaxDice
 
-        public static int Encode(CombatAction a, int[] faces)
+        private static int Pack(CombatAction a, int dice, int rest, bool evolve) =>
+            1 + (((evolve ? 8 : 0) + (int)a) * 16 + dice) * Span + rest;
+
+        /// <summary>'evolve': el personaje evoluciona al empezar la ronda, antes de la acción.</summary>
+        public static int Encode(CombatAction a, int[] faces, bool evolve = false)
         {
             int code = 0, mul = 1;
             for (int i = 0; i < faces.Length; i++) { code += faces[i] * mul; mul *= 6; }
-            return 1 + (int)a * Span + code;
+            return Pack(a, faces.Length, code, evolve);
         }
 
         public static bool TryDecode(int code, out CombatAction a, out int[] faces)
@@ -64,17 +70,19 @@ namespace Underveil.CoopBoard.Combat
             a = CombatAction.Attack; faces = null;
             if (code <= 0) return false;
             code -= 1;
-            int act = code / Span;
-            if (act < 0 || act > 4) return false;
+            int head = code / Span, dice = head % 16, act = head / 16 % 8;
+            if (act > (int)CombatAction.Rescue || dice > MaxDice) return false;
             a = (CombatAction)act;
             int rest = code % Span;
-            faces = new int[CountFor(a)];
+            faces = new int[dice];
             for (int i = 0; i < faces.Length; i++) { faces[i] = rest % 6; rest /= 6; }
             return true;
         }
 
+        public static bool Evolves(int code) => code > 0 && (code - 1) / Span / 16 >= 8;
+
         /// <summary>Usar el objeto 'itemIndex' de ChestLoot.Items (sin dados).</summary>
-        public static int EncodeItem(int itemIndex) => 1 + (int)CombatAction.Item * Span + itemIndex;
+        public static int EncodeItem(int itemIndex, bool evolve = false) => Pack(CombatAction.Item, 0, itemIndex, evolve);
 
         /// <summary>Si el código es usar un objeto, su índice en ChestLoot.Items.</summary>
         public static bool TryDecodeItem(int code, out int itemIndex)
@@ -82,7 +90,7 @@ namespace Underveil.CoopBoard.Combat
             itemIndex = -1;
             if (code <= 0) return false;
             code -= 1;
-            if (code / Span != (int)CombatAction.Item) return false;
+            if (code / Span / 16 % 8 != (int)CombatAction.Item) return false;
             itemIndex = code % Span;
             return true;
         }

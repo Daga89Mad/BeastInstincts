@@ -18,6 +18,8 @@ namespace Underveil.CoopBoard
         public int maxHp;
         /// <summary>Daño por cada espada que saca el enemigo (los jefes hacen 25).</summary>
         public int swordDamage;
+        /// <summary>Dados que lanza al atacar y al defenderse.</summary>
+        public int attackDice = 2, defenseDice = 2;
     }
 
     /// <summary>Lo que cambia de una mazmorra a otra.</summary>
@@ -35,7 +37,7 @@ namespace Underveil.CoopBoard
 
         /// <summary>
         /// Modelo de los jefes de planta y del jefe final (null = el cubo provisional). Solo cuentan el modelo, las carpetas
-        /// y la altura: nombre, color, vida y daño son los de cada jefe (DungeonWorld).
+        /// y la altura: nombre, color, vida, daño y dados son los de cada jefe (DungeonWorld).
         /// </summary>
         public DungeonEnemy floorBoss, finalBoss;
     }

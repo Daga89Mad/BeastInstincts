@@ -29,14 +29,14 @@ Si cambias `CharacterCreation`, vuelve a ejecutar el menú para regenerar `Equip
 ## Equipamiento
 
 Es la escena de selección de personajes, sin nombre ni CONFIRMAR. Cada personaje es un modelo
-base del `CharacterDatabase` (la evolución es una forma del mismo personaje). Cada cambio de forma,
-color o equipamiento se guarda solo un segundo después. El botón **ACTIVO** marca los personajes
+base del `CharacterDatabase` (la evolución es una forma del mismo personaje). **VER EVOLUCIÓN** la enseña,
+pero no se puede elegir: solo se evoluciona durante un combate. Cada cambio de color o equipamiento se guarda solo un segundo después. El botón **ACTIVO** marca los personajes
 que se llevan a las partidas, con un máximo de 3.
 
 Firestore: `Jugadores/{uid}/Personajes/{modelo}`
 
 ```
-{ modelo, familia, nombre, evolucionado, color,
+{ modelo, familia, nombre, nivel, evolucionado (siempre false), color,
   equipamiento: { cuerpo, cabeza, pies, armas }, activo, actualizado }
 ```
 
@@ -94,7 +94,7 @@ escribe en el mismo documento de la sala; ya no hay compañero simulado.
   a la última cerrada y recibe la vida del jefe y de cada luchador del campo `_estado`. En el jefe
   final no se puede entrar con el combate empezado. Qué jefe es el final se cambia en `BossRules`
   (de momento, provisionalmente, el jefe de la planta 3 del mapa de la partida).
-  En cada ronda el jugador elige Atacar, Defender o Huir para cada personaje en pie. Todos resuelven
+  En cada ronda el jugador elige Atacar, Defender, Huir, Objeto o Rescatar para cada personaje en pie. Todos resuelven
   la ronda igual (misma semilla: id de la sala + jefe). Mientras uno lucha, el otro sigue jugando en
   la mazmorra sin esperarle.
   El botón "Objeto" usa un consumible de la bolsa en lugar de atacar, defender o huir: curar, más
@@ -115,23 +115,49 @@ partida: {
   "jefe-<escena>": {
     <uid>: { activo, desdeRonda, escena, pos, tiradas: [acción y dados de cada personaje],
              lastEndedRound, ... },
-    _estado: "{round, bossHp, fighters: [{id, hp, fled}]}"   // tras la última ronda resuelta
+    _estado: "{round, bossHp, fighters: [{id, hp, fled, energy, evolved}]}"   // tras la última ronda resuelta
   }
 }
 salasDescubiertas: ["CoopDungeon3D", ...]   // salas del mapa que ha visto cualquiera de los dos
 cofresAbiertos: ["<id de cofre>", ...]     // cofres abiertos por cualquiera; dan las llaves (5 para la planta 4)
 criaturasVencidas: ["<id de criatura>", ...]   // criaturas del mapa ya vencidas
+vidas: { <uid>: { "0": PV, ... } }         // PV de cada personaje fuera del combate: 0 = caído, -1 = todos
 bolsas: { <uid>: { "<id de objeto>": cantidad } }   // bolsa de objetos de cada jugador (ChestLoot)
 ```
 
 La ronda actual es la menor `lastEndedRound` de los dos más uno. `SalaMapaSync` guarda las salas
 descubiertas y le dice al mapa en qué sala está el compañero.
 
+## Combate: dados, energía, evolución y caídos
+
+- **Dados.** Cada personaje tiene dados de ataque, defensa, magia y habilidad (`FichaCombate`): 2 de cada
+  en el nivel 1 y uno más por nivel (`PersonajeJugador.nivel`; todavía nada lo sube). Atacar lanza los de ataque y
+  Defender los de defensa. Magia y habilidad se guardan, pero aún no tienen acción. Tope: 8 dados.
+- **Enemigos.** Jefes de planta 3 dados, jefe final 5 (`DungeonWorld.Bosses`), criaturas y drones 2 (`DungeonCatalog`).
+- **Energía.** Cada dado con espada del enemigo que ataca a un personaje le suma 1, aunque la pare con escudos. Las
+  espadas que saca él al atacar también suman. Con 6 (`CombatRules.EnergyToEvolve`) sale el botón Evolucionar.
+- **Evolución.** No gasta la acción y dura hasta el final del combate. Usa la ficha del registro evolucionado: un dado
+  más de cada tipo y el doble de vida, daño por espada y atributos, escrito como valor fijo. La vida que le quedaba
+  conserva la proporción. Los cinco atributos (fuerza, defensa...) aún no intervienen en el combate.
+- **Dónde se ajusta.** En la escena de administrador (colección `characters`). Al abrirla, los registros que no
+  tenían dados se completan y sus evoluciones pasan a valer el doble que su forma base. Las fichas se copian en la sala
+  al pulsar EMPEZAR. Si no se puede leer la colección se usan los valores de `CharacterSeedData`, así que las reglas de
+  Firestore tienen que dejar leer `characters` a los jugadores (abajo).
+- **Caídos.** Con 0 PV el personaje queda en el suelo, también al volver al tablero, y se salta su turno. En combate lo
+  levanta la acción Rescatar; en el tablero, otro personaje propio o del compañero que esté en una casilla contigua (gasta su
+  turno). Vuelve con el 25 % de su vida (`CombatRules.RescuePercent`). Si no queda nadie en pie en la partida, el primer
+  personaje se levanta solo. Quien acaba en pie recupera toda la vida (`CombatRules.HealSurvivors`).
+
 ## Reglas de Firestore
 
 En Firebase Console > Firestore > base de datos `beastinstincts` > Reglas, añade esto a las que ya tienes:
 
 ```
+    // Valores de los personajes: cualquiera con sesión los lee. Quién los escribe, como lo tengas para el administrador.
+    match /characters/{personajeId} {
+      allow read: if request.auth != null;
+    }
+
     // Colección de personajes de cada jugador: solo su dueño.
     match /Jugadores/{uid}/Personajes/{personajeId} {
       allow read, write: if request.auth != null && request.auth.uid == uid;

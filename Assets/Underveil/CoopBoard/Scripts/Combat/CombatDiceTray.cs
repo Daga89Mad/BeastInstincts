@@ -29,7 +29,7 @@ namespace Underveil.CoopBoard.Combat
 
         private readonly List<Transform> _dice = new List<Transform>();
         private readonly List<Renderer[]> _faces = new List<Renderer[]>();
-        private CombatAction _builtFor = (CombatAction)(-1);
+        private DieFace[] _builtTable;
         private static readonly Dictionary<DieFace, Material> Mats = new Dictionary<DieFace, Material>();
         private static Material _bodyMat;
         private MaterialPropertyBlock _mpb;
@@ -53,7 +53,7 @@ namespace Underveil.CoopBoard.Combat
         public void Show(CombatAction action, int[] faces)
         {
             gameObject.SetActive(true);
-            Ensure(action);
+            Ensure(action, faces.Length);
             for (int i = 0; i < _dice.Count; i++)
             {
                 _dice[i].localRotation = RestRotation(faces[i]);
@@ -67,9 +67,9 @@ namespace Underveil.CoopBoard.Combat
         public void Roll(CombatAction action, int[] faces, Action onDone = null)
         {
             gameObject.SetActive(true);
-            Ensure(action);
-            for (int i = 0; i < _dice.Count; i++) Dim(i, false);
             StopAllCoroutines();
+            Ensure(action, faces.Length);
+            for (int i = 0; i < _dice.Count; i++) Dim(i, false);
             StartCoroutine(RollRoutine(faces, onDone));
         }
 
@@ -154,15 +154,15 @@ namespace Underveil.CoopBoard.Combat
 
         // ───────────── Construcción ─────────────
 
-        private void Ensure(CombatAction action)
+        private void Ensure(CombatAction action, int n)
         {
-            if (_builtFor == action) return;
+            var table = CombatDice.FacesFor(action);
+            if (_builtTable == table && _dice.Count == n) return;
+            StopAllCoroutines();
             foreach (var d in _dice) if (d != null) Destroy(d.gameObject);
             _dice.Clear(); _faces.Clear();
-            _builtFor = action;
+            _builtTable = table;
 
-            var table = CombatDice.FacesFor(action);
-            int n = CombatDice.CountFor(action);
             for (int i = 0; i < n; i++)
             {
                 var die = new GameObject("Die" + i).transform;

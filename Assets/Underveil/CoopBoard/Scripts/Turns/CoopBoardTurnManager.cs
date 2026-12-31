@@ -5,6 +5,7 @@ using System.Linq;
 using BeastInstincts.Salas;
 using TMPro;
 using Underveil.CharacterCreation;
+using Underveil.CoopBoard.Combat;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -16,6 +17,8 @@ namespace Underveil.CoopBoard
     /// (3 personajes elegidos en el lobby) y, en cada turno, cada personaje:
     ///   1. Tira el dado  →  2. Casillas alcanzables en verde  →  3. Toca una casilla (camina)
     ///   4. "Siguiente personaje" (o "Cerrar turno" con el último)
+    /// Los personajes caídos en un combate siguen en el suelo y se saltan su turno hasta que otro, propio o del compañero,
+    /// se pone a su lado y los rescata (gasta su turno). Si no queda nadie en pie en la partida, el primero se levanta solo.
     /// Después se espera a que el compañero cierre su turno  →  nueva ronda.
     /// Los dos juegan la misma ronda a la vez sobre la sala de Firestore (SalaCoopMatchService).
     /// Sin sala (al dar Play en la escena) se juega en solitario para probar.
@@ -78,6 +81,9 @@ namespace Underveil.CoopBoard
         private List<string> _partnerTeam;
         private int _active;
         private string _partnerNote = "";
+        // Vida: el último estado recibido, y los rescates propios que aún no ha devuelto la partida
+        private CoopPlayerState _meState, _partnerState;
+        private bool _gettingUp;
         private TMP_Text _endTitle;
 
         private async void Start()
@@ -181,7 +187,10 @@ namespace Underveil.CoopBoard
                 _localPlaced = true;
             }
 
+            _meState = mine;
+            _partnerState = partner;
             ShowPartner(partner);
+            ShowHealth();
             if (roundText) roundText.text = $"Ronda {s.CurrentRound}";
 
             if (!s.IsFull) { SetPhase(Phase.WaitingPartnerJoin, $"Esperando a un compañero…\nPartida: {s.matchId}"); return; }
@@ -201,6 +210,127 @@ namespace Underveil.CoopBoard
                     : "";
                 StartRound(_playingRound, extra);
             }
+            // Rescatado (por el compañero) con mi equipo entero en el suelo: ya puede jugar en esta ronda
+            else if (_teamDown && CurrentPhase == Phase.ReadyToEnd && NextStanding(0) >= 0) ActivateCharacter(0);
+        }
+
+        // ───────────────────────── Vida y rescates ─────────────────────────
+
+        private bool _teamDown;   // esta ronda empezó con todo mi equipo en el suelo
+
+        /// <summary>Barras de vida y caídos de los dos equipos, según la partida.</summary>
+        private void ShowHealth()
+        {
+            ShowHealth(_mine, _meState);
+            if (_partnerPlaced) ShowHealth(_partners, _partnerState);
+        }
+
+        private static void ShowHealth(List<BoardCharacter> team, CoopPlayerState p)
+        {
+            for (int i = 0; i < team.Count; i++)
+            {
+                if (!team[i].gameObject.activeSelf) continue;
+                int max = MaxHp(p, i), hp = TeamHealth.Of(p.hps, i, max);
+                team[i].SetBars(hp, max);
+                team[i].SetFallen(hp <= 0, true);
+            }
+        }
+
+        private static List<string> TeamOf(CoopPlayerState p) =>
+            p.team != null && p.team.Count > 0 ? p.team : new List<string> { p.appearanceJson };
+
+        private static int MaxHp(CoopPlayerState p, int index)
+        {
+            var team = TeamOf(p);
+            return BoardTeam.StatsOf(index < team.Count ? BoardTeam.FromJson(team[index]) : null, false).vida;
+        }
+
+        /// <summary>Primer personaje propio en pie desde 'from' (-1 si no hay).</summary>
+        private int NextStanding(int from)
+        {
+            for (int i = from; i < _mine.Count; i++) if (!_mine[i].Fallen) return i;
+            return -1;
+        }
+
+        /// <summary>¿Le queda al compañero alguien en pie, esté en la sala que esté?</summary>
+        private bool PartnerStanding()
+        {
+            if (_partnerState == null) return false;
+            int n = TeamOf(_partnerState).Count;
+            for (int i = 0; i < n; i++) if (TeamHealth.Of(_partnerState.hps, i, 1) > 0) return true;
+            return false;
+        }
+
+        /// <summary>Mi equipo entero está en el suelo: esperar a que lo rescaten o, si no queda nadie, levantarse solo.</summary>
+        private void TeamDown(string extra)
+        {
+            _teamDown = true;
+            _active = _mine.Count - 1;
+            localCharacter = _mine[_active];
+            cameraRig.FocusOn(localCharacter.transform.position);
+            if (PartnerStanding())
+            {
+                SetPhase(Phase.ReadyToEnd, $"Tu equipo está en el suelo. {_partnerState.name} tiene que venir a rescataros. Cierra turno.{extra}{_partnerNote}");
+                return;
+            }
+            SetPhase(Phase.Moving, "No queda nadie en pie…");
+            GetUpAlone(extra);
+        }
+
+        private async void GetUpAlone(string extra)
+        {
+            if (_gettingUp) return;
+            _gettingUp = true;
+            await SaveHealth(_meState.id, 0, CombatRules.RescueHp(MaxHp(_meState, 0)));
+            _gettingUp = false;
+            if (this == null) return;
+            ApplyHealth(_meState, _mine, 0, CombatRules.RescueHp(MaxHp(_meState, 0)));
+            ActivateCharacter(0, $"\n{_mine[0].DisplayName} consigue levantarse. Ponlo junto a los demás para rescatarlos." + extra);
+        }
+
+        private System.Threading.Tasks.Task SaveHealth(string playerId, int index, int hp) =>
+            _service is ICoopTeamMatchService ts ? ts.SaveHealthAsync(playerId, new Dictionary<int, int> { [index] = hp })
+                                                 : System.Threading.Tasks.Task.CompletedTask;
+
+        /// <summary>Se ve al momento, sin esperar a que la partida lo devuelva.</summary>
+        private static void ApplyHealth(CoopPlayerState p, List<BoardCharacter> team, int index, int hp)
+        {
+            TeamHealth.Apply(p.hps, new Dictionary<int, int> { [index] = hp });
+            ShowHealth(team, p);
+        }
+
+        /// <summary>Caído (propio o del compañero) en la misma casilla o en una contigua, también en diagonal.</summary>
+        private bool FallenNear(out CoopPlayerState owner, out int index)
+        {
+            owner = null; index = -1;
+            if (CurrentPhase != Phase.ReadyToRoll && CurrentPhase != Phase.ReadyToEnd) return false;
+            if (localCharacter == null || localCharacter.Fallen) return false;
+            foreach (var (team, p) in new[] { (_mine, _meState), (_partners, _partnerPlaced ? _partnerState : null) })
+            {
+                if (p == null) continue;
+                for (int i = 0; i < team.Count; i++)
+                {
+                    if (!team[i].Fallen || !team[i].gameObject.activeSelf) continue;
+                    var d = team[i].Cell - localCharacter.Cell;
+                    if (Mathf.Abs(d.x) > 1 || Mathf.Abs(d.y) > 1 || board.layout.LevelOf(team[i].Cell) != board.layout.LevelOf(localCharacter.Cell)) continue;
+                    owner = p; index = i;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Levanta al caído de al lado. Gasta el turno del personaje: después solo queda cerrarlo.</summary>
+        private void Rescue()
+        {
+            if (!FallenNear(out var owner, out int index)) return;
+            var team = owner == _meState ? _mine : _partners;
+            int hp = CombatRules.RescueHp(MaxHp(owner, index));
+            board.ClearHighlight();
+            _targets.Clear();
+            ApplyHealth(owner, team, index, hp);
+            _ = SaveHealth(owner.id, index, hp);
+            SetPhase(Phase.ReadyToEnd, $"{localCharacter.DisplayName} rescata a {team[index].DisplayName}, que se levanta con {hp} PV.");
         }
 
         /// <summary>
@@ -214,7 +344,7 @@ namespace Underveil.CoopBoard
             if (creatures == null) { ActivateCharacter(0, extra); return; }
 
             SetPhase(Phase.Moving, "Las criaturas se mueven…");
-            creatures.Resolve(round, _mine.Select(c => c.Cell).ToList(), text =>
+            creatures.Resolve(round, _mine.Where(c => !c.Fallen).Select(c => c.Cell).ToList(), text =>
             {
                 if (this == null || _playingRound != round || CurrentPhase != Phase.Moving) return;
                 if (string.IsNullOrEmpty(text)) { ActivateCharacter(0, extra); return; }
@@ -235,7 +365,7 @@ namespace Underveil.CoopBoard
                 return;
             }
 
-            var team = partner.team != null && partner.team.Count > 0 ? partner.team : new List<string> { partner.appearanceJson };
+            var team = TeamOf(partner);
             if (_partners.Count == 0) BoardTeam.Build(_partners, partnerCharacter, team.Count);
             bool changed = _partnerTeam == null || !_partnerTeam.SequenceEqual(team);
             for (int i = 0; i < _partners.Count; i++)
@@ -244,7 +374,7 @@ namespace Underveil.CoopBoard
                 bool used = i < team.Count;
                 if (c.gameObject.activeSelf != used) c.gameObject.SetActive(used);
                 if (!used) continue;
-                if (changed) c.SetAppearance(CharacterAppearance.FromJson(team[i]), partner.name);
+                if (changed) c.SetAppearance(BoardTeam.FromJson(team[i]), partner.name);
                 var cell = partner.CellOf(i);
                 if (!_partnerPlaced) c.Place(cell, board.layout.FindFirst('R', cell));
                 else if (c.Cell != cell) c.MoveTo(cell);
@@ -256,6 +386,9 @@ namespace Underveil.CoopBoard
         /// <summary>Le da el turno al personaje 'index' del equipo.</summary>
         private void ActivateCharacter(int index, string extra = "")
         {
+            index = NextStanding(index);   // los caídos no juegan
+            if (index < 0) { TeamDown(extra); return; }
+            _teamDown = false;
             _active = index;
             localCharacter = _mine[index];
             _roll = 0;
@@ -267,7 +400,7 @@ namespace Underveil.CoopBoard
                 : "¡Tu turno! Pulsa el dado.") + extra + _partnerNote);
         }
 
-        private bool IsLastCharacter => _active >= _mine.Count - 1;
+        private bool IsLastCharacter => NextStanding(_active + 1) < 0;
 
         // ───────────────────────── Turno local ─────────────────────────
 
@@ -433,7 +566,7 @@ namespace Underveil.CoopBoard
             return false;
         }
 
-        private bool StairsAvailable => (CurrentPhase == Phase.ReadyToRoll || CurrentPhase == Phase.ReadyToEnd) && CanClimb(out _, out _, out _);
+        private bool StairsAvailable => !localCharacter.Fallen && (CurrentPhase == Phase.ReadyToRoll || CurrentPhase == Phase.ReadyToEnd) && CanClimb(out _, out _, out _);
 
         /// <summary>Sube o baja por las escaleras. Gasta el turno: después solo queda cerrarlo.</summary>
         public void UseStairs()
@@ -453,7 +586,7 @@ namespace Underveil.CoopBoard
 
         private bool ElevatorAvailable =>
             (CurrentPhase == Phase.ReadyToRoll || CurrentPhase == Phase.ReadyToEnd)
-            && board.layout.Get(localCharacter.Cell) == 'E' && DungeonWorld.FloorOf(SceneName, out _);
+            && !localCharacter.Fallen && board.layout.Get(localCharacter.Cell) == 'E' && DungeonWorld.FloorOf(SceneName, out _);
 
         /// <summary>Plantas a las que se puede ir desde aquí (de la más alta a la más baja).</summary>
         private List<(int delta, string scene)> ElevatorDestinations()
@@ -543,7 +676,7 @@ namespace Underveil.CoopBoard
         /// <summary>Hay un cofre cerrado al lado del personaje que tiene el turno (antes o después de moverse).</summary>
         private bool ChestAvailable =>
             (CurrentPhase == Phase.ReadyToRoll || CurrentPhase == Phase.ReadyToEnd)
-            && localCharacter != null && DungeonMap.ChestNear(board.layout, localCharacter.Cell, out _chestId);
+            && localCharacter != null && !localCharacter.Fallen && DungeonMap.ChestNear(board.layout, localCharacter.Cell, out _chestId);
 
         /// <summary>Abrir un cofre no gasta el turno: se puede seguir tirando o cerrar.</summary>
         private void OpenChest()
@@ -564,10 +697,11 @@ namespace Underveil.CoopBoard
             RefreshElevatorButtons();
         }
 
-        /// <summary>Botón contextual del panel: abrir puerta, abrir cofre, subir o bajar.</summary>
+        /// <summary>Botón contextual del panel: abrir puerta, rescatar, abrir cofre, subir o bajar.</summary>
         private void ContextAction()
         {
             if (CurrentPhase == Phase.ReadyToRoll && OnDoor(localCharacter.Cell)) OpenDoor();
+            else if (FallenNear(out _, out _)) Rescue();
             else if (ChestAvailable) OpenChest();
             else UseStairs();
         }
@@ -576,14 +710,21 @@ namespace Underveil.CoopBoard
         {
             if (_contextButton == null) return;
             bool door = CurrentPhase == Phase.ReadyToRoll && OnDoor(localCharacter.Cell);
-            bool chest = !door && ChestAvailable;
-            bool stairs = !door && !chest && StairsAvailable;
-            _contextButton.gameObject.SetActive(door || chest || stairs);
+            bool rescue = !door && FallenNear(out _, out _);
+            bool chest = !door && !rescue && ChestAvailable;
+            bool stairs = !door && !rescue && !chest && StairsAvailable;
+            _contextButton.gameObject.SetActive(door || rescue || chest || stairs);
             if (door)
             {
                 var t = DoorTarget(localCharacter.Cell);
                 _contextTitle.text = "ABRIR PUERTA";
                 _contextSub.text = DungeonWorld.IsBoss(t) ? "Entrar a la sala del jefe" : "Ir a " + DungeonWorld.NameOf(t);
+            }
+            else if (rescue)
+            {
+                FallenNear(out var owner, out int i);
+                _contextTitle.text = "RESCATAR";
+                _contextSub.text = $"Levantar a {(owner == _meState ? _mine : _partners)[i].DisplayName}";
             }
             else if (chest)
             {
