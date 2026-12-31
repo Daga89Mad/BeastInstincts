@@ -99,7 +99,7 @@ namespace Underveil.CoopBoard.Combat
     ///     · menos movimientos → a jugadores distintos elegidos al azar.
     ///  3. En cada movimiento el jefe elige al azar Atacar o Defender y tira sus dados de ataque o de defensa.
     ///     · Jugador ataca / jefe defiende: cada escudo del jefe anula una espada; cada espada restante quita el daño por espada del personaje.
-    ///     · Jefe ataca / jugador defiende: cada escudo del jugador anula una espada; cada espada restante = −25 al jugador.
+    ///     · Jefe ataca / jugador defiende: cada escudo del jugador anula una espada; cada espada restante le quita el daño por espada del jefe.
     ///     · Ambos atacan: cuentan todas las espadas de los dos.
     ///     · Ambos defienden: nada.
     ///     · Jugador que huyó sin éxito: no se defiende (el ataque del jefe entra entero).
