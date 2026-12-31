@@ -104,6 +104,19 @@ namespace Underveil.CoopBoard
             chest.Find("Lock").gameObject.SetActive(false);
         }
 
+        /// <summary>Puerta de la partida que pide un minijuego. En la vista previa del editor no hay partida.</summary>
+        private bool IsSealed(string scene, Vector2Int c) =>
+            Application.isPlaying && DungeonWorld.IsRoom(scene) && DungeonMap.SealedAt(scene, layout, c) != null;
+
+        /// <summary>Quita (en el dibujo) el sello de la puerta 'D' de una casilla.</summary>
+        public void UnlockDoor(Vector2Int cell)
+        {
+            var built = transform.Find(BuiltName);
+            if (built == null) return;
+            foreach (var door in built.GetComponentsInChildren<FuturisticDoor>())
+                if (door.cell == cell && door.locked) door.Unlock(openNow: false);   // se abre al acercarse, como las demás
+        }
+
         public Vector3 Center => transform.TransformPoint(new Vector3(Width * Tile * 0.5f, 0, Height * Tile * 0.5f));
         public Vector2 SizeWorld => new Vector2(Width * Tile, Height * Tile);
 
@@ -246,7 +259,7 @@ namespace Underveil.CoopBoard
                         case 'D':
                         case 'P':
                             FloorSlab(mesh, lab, p);
-                            props.Door(p, c, layout, H, ch == 'D');
+                            props.Door(p, c, layout, H, ch == 'D', IsSealed(scene, c));
                             break;
                         case '=':
                             {

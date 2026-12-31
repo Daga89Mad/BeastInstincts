@@ -16,11 +16,12 @@ namespace Underveil.CoopBoard
     ///    partida, marca la sala como descubierta y crea el botón del mapa.
     ///  · Al volver al menú se olvida la partida.
     ///
-    /// También lleva los cofres abiertos, las llaves y las criaturas vencidas, comunes a los dos jugadores.
+    /// También lleva los cofres abiertos, las llaves, las criaturas vencidas y las puertas desbloqueadas, comunes a los dos jugadores.
     ///
     /// Red: quien lleve la partida escucha OnRoomDiscovered, envía Discovered y llama a MergeDiscovered con
     /// lo que haya descubierto el compañero. Con los cofres, igual: OnChestOpened, OpenedChests, MergeOpenedChests.
     /// Y con las criaturas: OnCreatureDefeated, DefeatedCreatures, MergeDefeatedCreatures.
+    /// Y con las puertas selladas: OnDoorSolved, SolvedDoors, MergeSolvedDoors.
     /// </summary>
     public static class DungeonMap
     {
@@ -260,6 +261,55 @@ namespace Underveil.CoopBoard
                 if (_opened.Contains(chest.id)) _board.ShowChestOpen(cell);
         }
 
+        // ───────────── Puertas selladas ─────────────
+
+        private static readonly HashSet<string> _solved = new HashSet<string>();
+
+        /// <summary>Este jugador ha resuelto el minijuego de una puerta (id de la puerta).</summary>
+        public static event Action<string> OnDoorSolved;
+        /// <summary>Puertas desbloqueadas por cualquiera de los dos jugadores.</summary>
+        public static IReadOnlyCollection<string> SolvedDoors => _solved;
+
+        public static bool IsSealed(SealedDoor door) => door != null && !_solved.Contains(door.id);
+
+        /// <summary>Puerta de 'cell' en la sala 'scene', si sigue sellada (null si se puede cruzar).</summary>
+        public static SealedDoor SealedAt(string scene, DungeonLayout layout, Vector2Int cell)
+        {
+            if (layout.Get(cell) != 'D') return null;
+            var target = DungeonWorld.Target(scene, layout, cell);
+            var door = target == null ? null : Plan.sealedDoors.Find(d => d.Joins(scene, target));
+            return IsSealed(door) ? door : null;
+        }
+
+        /// <summary>Minijuego resuelto: la puerta queda abierta para los dos jugadores, por sus dos lados.</summary>
+        public static void SolveDoor(string doorId)
+        {
+            if (!Plan.sealedDoors.Exists(d => d.id == doorId) || !_solved.Add(doorId)) return;
+            ShowSolvedDoors();
+            OnDoorSolved?.Invoke(doorId);
+            OnChanged?.Invoke();
+        }
+
+        /// <summary>Añade las puertas desbloqueadas por el compañero. No lanza OnDoorSolved.</summary>
+        public static void MergeSolvedDoors(IEnumerable<string> doorIds)
+        {
+            if (doorIds == null) return;
+            var plan = Plan;
+            bool changed = false;
+            foreach (var id in doorIds)
+                if (plan.sealedDoors.Exists(d => d.id == id) && _solved.Add(id)) changed = true;
+            if (!changed) return;
+            ShowSolvedDoors();
+            OnChanged?.Invoke();
+        }
+
+        private static void ShowSolvedDoors()
+        {
+            if (_board == null || _board.layout == null) return;
+            foreach (var cell in _board.layout.FindAll('D'))
+                if (SealedAt(_board.gameObject.scene.name, _board.layout, cell) == null) _board.UnlockDoor(cell);
+        }
+
         // ───────────── Partida ─────────────
 
         private static void EnsureMatch()
@@ -280,6 +330,7 @@ namespace Underveil.CoopBoard
             _opened.Clear();
             _ambush = null;
             _defeated.Clear();
+            _solved.Clear();
             _fightCreature = null;
             LootBag.Clear();
             TeamHealth.Clear();
@@ -298,6 +349,7 @@ namespace Underveil.CoopBoard
             OnRoomDiscovered = null;
             OnChestOpened = null;
             OnCreatureDefeated = null;
+            OnDoorSolved = null;
             LootBag.ResetStatics();
             OnChanged = null;
             EndMatch();

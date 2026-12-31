@@ -16,7 +16,10 @@ namespace Underveil.CoopBoard
         public float openDistance = 3.2f;
         public float speed = 4f;
         public bool locked;
-        public GameObject lockedVisual;
+        [Tooltip("Se ve solo mientras está bloqueada / solo al desbloquearla.")]
+        public GameObject lockedVisual, unlockedVisual;
+        [Tooltip("Color de la luz al desbloquearla.")]
+        public Color unlockedColor;
         public Light doorLight;
         public Vector2Int cell;
 
@@ -28,7 +31,8 @@ namespace Underveil.CoopBoard
 
         public bool IsOpen => _open > 0.95f;
 
-        private void Awake()
+        // En Start y no en Awake: DungeonProps rellena los campos después de AddComponent
+        private void Start()
         {
             if (leftLeaf) _leftClosed = leftLeaf.localPosition;
             if (rightLeaf) _rightClosed = rightLeaf.localPosition;
@@ -41,6 +45,8 @@ namespace Underveil.CoopBoard
             locked = false;
             _forcedOpen = openNow;
             if (lockedVisual) lockedVisual.SetActive(false);
+            if (unlockedVisual) unlockedVisual.SetActive(true);
+            if (doorLight && unlockedColor != default) doorLight.color = unlockedColor;
         }
 
         private void Update()

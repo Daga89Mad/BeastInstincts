@@ -32,6 +32,22 @@ namespace Underveil.CoopBoard
         public DungeonEnemy enemy;
     }
 
+    /// <summary>
+    /// Puerta sellada: une dos salas y no se puede cruzar, desde ninguno de los dos lados, hasta que alguien
+    /// resuelve su minijuego.
+    /// </summary>
+    public class SealedDoor
+    {
+        public string id, sceneA, sceneB;
+        public DoorGame game;
+        /// <summary>De aquí sale el desorden: distinto en cada partida y en cada puerta, igual para los dos jugadores.</summary>
+        public uint seed;
+        /// <summary>Minijuego a medias, por si se cierra la ventana. Solo en este móvil.</summary>
+        public object progress;
+
+        public bool Joins(string a, string b) => (sceneA == a && sceneB == b) || (sceneA == b && sceneB == a);
+    }
+
     /// <summary>Mapa completo de una partida: 3 plantas y la del jefe final, unidas por el ascensor.</summary>
     public class DungeonPlan
     {
@@ -39,6 +55,7 @@ namespace Underveil.CoopBoard
         public readonly List<PlacedRoom> rooms = new List<PlacedRoom>();
         public readonly List<PlacedChest> chests = new List<PlacedChest>();
         public readonly List<PlacedCreature> creatures = new List<PlacedCreature>();
+        public readonly List<SealedDoor> sealedDoors = new List<SealedDoor>();
         /// <summary>Escena del ascensor de cada planta, de abajo arriba.</summary>
         public (int floor, string scene)[] elevatorFloors;
 
@@ -59,6 +76,7 @@ namespace Underveil.CoopBoard
     ///    en salas distintas de las plantas 1 a 3; el resto de cofres sortea su contenido (ChestLoot).
     ///    Algunos esconden un enemigo, que depende de la mazmorra (DungeonCatalog).
     ///  · Criaturas: unas cuantas paseando por cada sala sin jefe, según la mazmorra.
+    ///  · Una puerta de cada planta está sellada con un minijuego (DoorPuzzle).
     ///  · Las puertas de cada sala se abren solo en los lados en los que hay otra sala.
     /// </summary>
     public static class DungeonPlanner
@@ -134,7 +152,36 @@ namespace Underveil.CoopBoard
             plan.rooms.AddRange(final);
             PlaceChests(plan);
             PlaceCreatures(plan);
+            SealDoors(plan);
             return plan;
+        }
+
+        /// <summary>
+        /// Sella una puerta por planta, al azar. Nunca la que une la sala inicial con el ascensor: la partida
+        /// empieza ahí y siempre se tiene que poder salir a explorar sin resolver nada.
+        /// </summary>
+        private static void SealDoors(DungeonPlan plan)
+        {
+            var rng = new Rng(plan.seed ^ Hash("puertas"));
+            int games = System.Enum.GetValues(typeof(DoorGame)).Length;
+            for (int floor = 1; floor <= Floors; floor++)
+            {
+                var options = new List<(string a, string b)>();
+                foreach (var room in plan.rooms)
+                {
+                    if (room.floor != floor) continue;
+                    foreach (var side in Sides)
+                    {
+                        // Cada puerta está en las dos salas: se cuenta una vez
+                        if (!room.links.TryGetValue(side, out var other) || string.CompareOrdinal(room.scene, other) > 0) continue;
+                        if ((room.scene == DungeonWorld.Main && plan.Find(other).central) || (other == DungeonWorld.Main && room.central)) continue;
+                        options.Add((room.scene, other));
+                    }
+                }
+                var (a, b) = options[rng.Range(options.Count)];
+                string id = $"{a}-{b}";
+                plan.sealedDoors.Add(new SealedDoor { id = id, sceneA = a, sceneB = b, game = (DoorGame)rng.Range(games), seed = plan.seed ^ Hash(id) });
+            }
         }
 
         /// <summary>Casillas de suelo a partir de las que una sala cuenta como grande.</summary>
