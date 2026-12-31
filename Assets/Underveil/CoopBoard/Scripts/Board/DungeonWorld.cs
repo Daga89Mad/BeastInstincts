@@ -61,15 +61,15 @@ namespace Underveil.CoopBoard
         public static (int floor, string scene)[] ElevatorFloors => DungeonMap.Plan.elevatorFloors;
 
         // Nombre, color, dados de ataque, dados de defensa y daño por espada.
-        // Con 600 PV y 60 de daño, a un jefe de planta lo vencen 3 personajes casi siempre, 2 una de cada tres veces y
+        // Con 600 PV y 30 de daño, a un jefe de planta lo vencen 3 personajes casi siempre, 2 algo menos de la mitad y
         // 1 solo con mucha suerte. El jefe final hace menos daño por espada, pero lanza 5 dados: en total pega más.
         // returnScene se rellena en TryBoss: depende de la partida
         private static readonly Dictionary<string, BossInfo> Bosses = new Dictionary<string, BossInfo>
         {
-            [Boss] = new BossInfo("Centinela del Velo", new Color(1f, 0.1f, 0.15f), 3, 3, 60),
-            [BossBlue] = new BossInfo("Guardián Abisal", new Color(0.15f, 0.4f, 1f), 3, 3, 60),
-            [BossGreen] = new BossInfo("Coloso Esmeralda", new Color(0.15f, 0.95f, 0.35f), 3, 3, 60),
-            [FinalBoss] = new BossInfo("Soberano del Velo", new Color(0.65f, 0.2f, 1f), 5, 5, 40),
+            [Boss] = new BossInfo("Centinela del Velo", new Color(1f, 0.1f, 0.15f), 3, 3, 30),
+            [BossBlue] = new BossInfo("Guardián Abisal", new Color(0.15f, 0.4f, 1f), 3, 3, 30),
+            [BossGreen] = new BossInfo("Coloso Esmeralda", new Color(0.15f, 0.95f, 0.35f), 3, 3, 30),
+            [FinalBoss] = new BossInfo("Soberano del Velo", new Color(0.65f, 0.2f, 1f), 5, 5, 25),
             [Ambush] = new BossInfo(null, default, 2, 2),   // lo rellena TryBoss con el enemigo de la mazmorra
         };
 

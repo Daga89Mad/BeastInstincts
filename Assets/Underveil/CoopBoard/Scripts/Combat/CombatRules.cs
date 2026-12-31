@@ -6,14 +6,11 @@ namespace Underveil.CoopBoard.Combat
     /// </summary>
     public static class CombatRules
     {
-        /// <summary>Espadas que llenan la barra de energía de un personaje.</summary>
-        public const int EnergyToEvolve = 6;
-
         /// <summary>
-        /// Las espadas del enemigo siempre cargan la energía del personaje al que ataca, las pare o no.
-        /// Con true cargan también las que saca él mismo al atacar.
+        /// Espadas del enemigo que llenan la barra de energía de un personaje. Cuentan las de los ataques que recibe,
+        /// las pare o no; las que saca él al atacar no suman.
         /// </summary>
-        public static readonly bool OwnSwordsCharge = true;
+        public const int EnergyToEvolve = 12;
 
         /// <summary>% de su vida con la que se levanta un caído al que rescatan, en combate o en el tablero.</summary>
         public const int RescuePercent = 25;
