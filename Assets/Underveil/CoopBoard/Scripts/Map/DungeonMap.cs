@@ -22,6 +22,7 @@ namespace Underveil.CoopBoard
     /// lo que haya descubierto el compañero. Con los cofres, igual: OnChestOpened, OpenedChests, MergeOpenedChests.
     /// Y con las criaturas: OnCreatureDefeated, DefeatedCreatures, MergeDefeatedCreatures.
     /// Y con las puertas selladas: OnDoorSolved, SolvedDoors, MergeSolvedDoors.
+    /// Y con las salas trampa: Traps.OnAdded, Traps.All, MergeTraps.
     /// </summary>
     public static class DungeonMap
     {
@@ -310,6 +311,18 @@ namespace Underveil.CoopBoard
                 if (SealedAt(_board.gameObject.scene.name, _board.layout, cell) == null) _board.UnlockDoor(cell);
         }
 
+        // ───────────── Salas trampa ─────────────
+
+        /// <summary>Lo que ha pasado en las salas trampa, común a los dos jugadores.</summary>
+        public static readonly TrapLog Traps = new TrapLog();
+
+        /// <summary>Añade lo que ha pasado en las salas trampa con el compañero. No lanza Traps.OnAdded.</summary>
+        public static void MergeTraps(IEnumerable<string> entries)
+        {
+            EnsureMatch();
+            if (Traps.Merge(entries)) OnChanged?.Invoke();
+        }
+
         // ───────────── Partida ─────────────
 
         private static void EnsureMatch()
@@ -331,6 +344,7 @@ namespace Underveil.CoopBoard
             _ambush = null;
             _defeated.Clear();
             _solved.Clear();
+            Traps.Clear();
             _fightCreature = null;
             LootBag.Clear();
             TeamHealth.Clear();
@@ -350,6 +364,7 @@ namespace Underveil.CoopBoard
             OnChestOpened = null;
             OnCreatureDefeated = null;
             OnDoorSolved = null;
+            Traps.ResetListeners();
             LootBag.ResetStatics();
             OnChanged = null;
             EndMatch();

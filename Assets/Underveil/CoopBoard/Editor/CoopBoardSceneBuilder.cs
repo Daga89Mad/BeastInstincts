@@ -52,8 +52,16 @@ namespace Underveil.CoopBoard.EditorTools
             new Room { scene = DungeonWorld.Floor4Hall, layoutAsset = "RectRoomLayout.asset", map = DungeonLayout.RectRoomMap, matchId = "demo-coop-f4-hall", mustHave = 'D' },
             new Room { scene = DungeonWorld.Floor4Vault, layoutAsset = "Floor1RoomLayout.asset", map = DungeonLayout.Floor1RoomMap, matchId = "demo-coop-f4-vault", mustHave = 'E', variant = "Frost" },
             new Room { scene = DungeonWorld.FinalBoss, layoutAsset = "BossRoomLayout.asset", map = DungeonLayout.BossRoomMap, matchId = "demo-coop-boss-final", boss = true, mustHave = 'K' },
+            // Salas trampa: dos por planta, con los colores de las brasas y del residuo
+            Trap(1, 0), Trap(1, 1), Trap(2, 0), Trap(2, 1), Trap(3, 0), Trap(3, 1), Trap(4, 0), Trap(4, 1),
             // Combate contra los enemigos de los cofres
             new Room { scene = DungeonWorld.Ambush, layoutAsset = "BossRoomLayout.asset", map = DungeonLayout.BossRoomMap, matchId = "demo-coop-ambush", boss = true, mustHave = 'K' },
+        };
+
+        private static Room Trap(int floor, int index) => new Room
+        {
+            scene = DungeonWorld.TrapScene(floor, index), layoutAsset = "TrapRoomLayout.asset", map = DungeonLayout.TrapRoomMap,
+            matchId = $"demo-coop-trap{floor}{index}", mustHave = 'A', variant = index == 0 ? "Ember" : "Toxic",
         };
 
         private static Room RoomOf(string scene) => System.Array.Find(Rooms, r => r.scene == scene);

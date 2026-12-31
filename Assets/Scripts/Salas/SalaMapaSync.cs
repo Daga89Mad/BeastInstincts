@@ -10,7 +10,8 @@ namespace BeastInstincts.Salas
     ///  · Las salas que descubre este jugador se guardan en Partidas/{salaId}.salasDescubiertas.
     ///  · Las que descubre el compañero se añaden al mapa local.
     ///  · Igual con los cofres abiertos (cofresAbiertos): las llaves son comunes a los dos.
-    ///  · Y con las criaturas vencidas (criaturasVencidas) y las puertas selladas que se han desbloqueado (puertasResueltas).
+    ///  · Y con las criaturas vencidas (criaturasVencidas), las puertas selladas que se han desbloqueado (puertasResueltas)
+    ///    y lo que ha pasado en las salas trampa (trampas).
     ///  · La bolsa de objetos de este jugador (LootBag) se guarda en bolsas.{uid} y se recupera al
     ///    reconectar si la local está vacía.
     ///  · El mapa sabe en qué sala está el compañero.
@@ -43,15 +44,18 @@ namespace BeastInstincts.Salas
             s.OnOpenedChestsChanged += DungeonMap.MergeOpenedChests;
             s.OnDefeatedCreaturesChanged += DungeonMap.MergeDefeatedCreatures;
             s.OnSolvedDoorsChanged += DungeonMap.MergeSolvedDoors;
+            s.OnTrapsChanged += DungeonMap.MergeTraps;
             DungeonMap.OnRoomDiscovered += AlDescubrir;
             DungeonMap.OnChestOpened += AlAbrirCofre;
             DungeonMap.OnCreatureDefeated += AlVencerCriatura;
             DungeonMap.OnDoorSolved += AlResolverPuerta;
+            DungeonMap.Traps.OnAdded += AlPasarEnTrampa;
             // Lo descubierto y abierto antes de conectar (al menos la sala en la que acabamos de entrar)
             _ = s.AgregarDescubiertasAsync(DungeonMap.Discovered.ToList());
             _ = s.AgregarCofresAsync(DungeonMap.OpenedChests.ToList());
             _ = s.AgregarCriaturasVencidasAsync(DungeonMap.DefeatedCreatures.ToList());
             _ = s.AgregarPuertasAsync(DungeonMap.SolvedDoors.ToList());
+            _ = s.AgregarTrampasAsync(DungeonMap.Traps.All.ToList());
         }
 
         static void AlCerrar(SalaCoopMatchService s)
@@ -68,6 +72,7 @@ namespace BeastInstincts.Salas
                 _servicio.OnOpenedChestsChanged -= DungeonMap.MergeOpenedChests;
                 _servicio.OnDefeatedCreaturesChanged -= DungeonMap.MergeDefeatedCreatures;
                 _servicio.OnSolvedDoorsChanged -= DungeonMap.MergeSolvedDoors;
+                _servicio.OnTrapsChanged -= DungeonMap.MergeTraps;
                 _servicio.OnSavedBagChanged -= AlRecibirBolsa;
             }
             LootBag.OnChanged -= GuardarBolsa;   // la bolsa se vacía al salir: eso no se guarda
@@ -75,6 +80,7 @@ namespace BeastInstincts.Salas
             DungeonMap.OnChestOpened -= AlAbrirCofre;
             DungeonMap.OnCreatureDefeated -= AlVencerCriatura;
             DungeonMap.OnDoorSolved -= AlResolverPuerta;
+            DungeonMap.Traps.OnAdded -= AlPasarEnTrampa;
             _servicio = null;
         }
 
@@ -104,6 +110,11 @@ namespace BeastInstincts.Salas
         static void AlResolverPuerta(string puerta)
         {
             if (_servicio != null) _ = _servicio.AgregarPuertasAsync(new[] { puerta });
+        }
+
+        static void AlPasarEnTrampa(string suceso)
+        {
+            if (_servicio != null) _ = _servicio.AgregarTrampasAsync(new[] { suceso });
         }
 
         static void AlAbrirCofre(string cofre)

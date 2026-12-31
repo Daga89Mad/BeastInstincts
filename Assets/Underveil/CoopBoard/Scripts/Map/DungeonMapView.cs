@@ -19,6 +19,7 @@ namespace Underveil.CoopBoard
         private static readonly Color Glass = new Color(0.04f, 0.03f, 0.09f, 0.97f);
         private static readonly Color Cyan = new Color(0.2f, 0.85f, 1f);
         private static readonly Color Purple = new Color(0.75f, 0.25f, 1f);
+        private static readonly Color Trap = new Color(1f, 0.45f, 0.15f);
         private static readonly Color Pink = new Color(1f, 0.4f, 0.85f);
         private static readonly Color Dim = new Color(1f, 1f, 1f, 0.55f);
 
@@ -219,7 +220,9 @@ namespace Underveil.CoopBoard
                     if (room.central) accent = Cyan;
                     var chests = DungeonMap.Plan.chests.FindAll(c => c.scene == room.scene);
                     int open = chests.FindAll(c => DungeonMap.IsChestOpen(c.id)).Count;
-                    text = $"{RoomNames[room.scene]}\n<size=75%>Cofres {open} de {chests.Count}</size>";
+                    string title = room.trap != TrapKind.None ? RoomTrap.NameOf(room.trap) : RoomNames[room.scene];
+                    if (room.trap != TrapKind.None) accent = Trap;
+                    text = $"{title}\n<size=75%>Cofres {open} de {chests.Count}</size>";
                 }
             }
 

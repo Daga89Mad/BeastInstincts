@@ -127,6 +127,7 @@ salasDescubiertas: ["CoopDungeon3D", ...]   // salas del mapa que ha visto cualq
 cofresAbiertos: ["<id de cofre>", ...]     // cofres abiertos por cualquiera; dan las llaves (5 para la planta 4)
 criaturasVencidas: ["<id de criatura>", ...]   // criaturas del mapa ya vencidas
 puertasResueltas: ["<escena>-<escena>", ...]   // puertas selladas que ya ha desbloqueado cualquiera
+trampas: ["<escena>|pisada|<x>,<y>", "<escena>|ruido|<ronda>|<uid>|<ruido>", "<escena>|golpe|<ronda>|<uid>", ...]   // salas trampa: casillas ocultas pisadas, ruido y golpes de la criatura
 vidas: { <uid>: { "0": PV, ... } }         // PV de cada personaje fuera del combate: 0 = caído, -1 = todos
 bolsas: { <uid>: { "<id de objeto>": cantidad } }   // bolsa de objetos de cada jugador (ChestLoot)
 ```
@@ -152,6 +153,20 @@ descubiertas y le dice al mapa en qué sala está el compañero.
   imágenes renderizadas con materiales físicos, por capas (`CoopBoard/Resources/Puzzles/MezclaQuimica`).
   En la secuencia de luces, cada panel es una imagen apagada y otra encendida encima (`CoopBoard/Resources/Puzzles/SecuenciaLuces`).
 - Para añadir otro minijuego: `DoorPuzzle` (qué hay que tocar está en su comentario). El que lleva cada puerta se sortea.
+
+## Salas trampa
+
+Hay 1 o 2 por planta. Los sorteos salen de la semilla de la partida, así que todos los jugadores ven lo mismo. El daño es un
+porcentaje de la vida máxima (`TrapRules`). Con 0 PV el personaje cae al suelo, como en un combate. Las casillas de las puertas son seguras.
+
+- **Suelo minado** (20 %). En cada ronda, cada casilla enseña su probabilidad de explotar (10 a 90 %) al cerrar el turno.
+- **Números** (10 %). Al caer en una casilla con un número del 2 al 5 hay que tirar el dado y sacar más.
+- **Casillas ocultas** (20 %). Una de cada cinco casillas tiene una mina que no se ve. Solo cuenta la casilla en la que se cae:
+  explota o enseña cuántas minas hay en las 8 de alrededor. Cerca de la puerta no hay minas.
+- **Criatura dormida** (15 %). Duerme junto a un cofre con una barra de ruido de 0 a 100, común a todos. Después del dado de
+  movimiento se tira el de ruido: con un 1, 2, 3, 4, 5 o 6, cada casilla que se avanza suma 0, 1, 2, 5, 10 o 15. Se ve antes de elegir
+  casilla y se puede no avanzar. Abrir un cofre suma 15, y cada ronda con alguien en la sala, 8. Si al acabar la ronda la barra está
+  llena, la criatura golpea a todos los que estén en la sala y vuelve a dormirse con la barra a cero.
 
 ## Combate: dados, energía, evolución y caídos
 

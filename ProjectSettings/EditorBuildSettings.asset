@@ -65,6 +65,30 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Underveil/CoopBoard/Scenes/Ambush3D.unity
     guid: e2fb3ab8b5c74f2ca5cb3a2096e92bbb
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Trap1A3D.unity
+    guid: 8076f3c9351659fe87405579a0cdc946
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Trap1B3D.unity
+    guid: dbac026018c053f182915f1d952182f8
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Trap2A3D.unity
+    guid: 7e98a8eaefbd5c94a4784dfcd04df96f
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Trap2B3D.unity
+    guid: 16673573648b52f7984b44e828302fe3
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Trap3A3D.unity
+    guid: 9c4d9f78f78c5290a7eb5f933937b2db
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Trap3B3D.unity
+    guid: 5fc281ac201b51fb98aba5a45895c6c2
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Trap4A3D.unity
+    guid: 18e6ded33b0d5324883bb8486a85b6f1
+  - enabled: 1
+    path: Assets/Underveil/CoopBoard/Scenes/Trap4B3D.unity
+    guid: 39c46f1ea15e5f0f900c0e666e96bcd5
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

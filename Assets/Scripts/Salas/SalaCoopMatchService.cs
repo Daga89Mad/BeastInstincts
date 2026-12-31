@@ -50,6 +50,8 @@ namespace BeastInstincts.Salas
         public event Action<IReadOnlyCollection<string>> OnDefeatedCreaturesChanged;
         /// Puertas selladas del mapa desbloqueadas por cualquiera de los jugadores (último snapshot).
         public event Action<IReadOnlyCollection<string>> OnSolvedDoorsChanged;
+        /// Lo que ha pasado en las salas trampa (TrapLog) con cualquiera de los jugadores (último snapshot).
+        public event Action<IReadOnlyCollection<string>> OnTrapsChanged;
         /// Bolsa de objetos de este jugador guardada en la sala (bolsas.{uid}), en cada snapshot.
         public event Action<IDictionary<string, int>> OnSavedBagChanged;
 
@@ -176,6 +178,9 @@ namespace BeastInstincts.Salas
 
         /// Añade puertas a las desbloqueadas de la partida (sin repetir).
         public Task AgregarPuertasAsync(IEnumerable<string> puertas) => AgregarAListaAsync("puertasResueltas", puertas);
+
+        /// Añade lo que ha pasado en las salas trampa de la partida (sin repetir).
+        public Task AgregarTrampasAsync(IEnumerable<string> sucesos) => AgregarAListaAsync("trampas", sucesos);
 
         /// Guarda la bolsa de objetos de este jugador (id → cantidad) en bolsas.{uid}.
         public async Task GuardarBolsaAsync(IReadOnlyDictionary<string, int> bolsa)
@@ -386,6 +391,8 @@ namespace BeastInstincts.Salas
                     fighters = EsTablero ? new List<int>() : Enteros(p, "luchadores"),
                 };
             }
+            // Antes que el estado: al empezar una ronda hay que saber ya todo el ruido de la anterior (SleeperTrap)
+            OnTrapsChanged?.Invoke(Datos.Lista(d, "trampas").Where(o => o != null).Select(o => o.ToString()).ToList());
             OnStateChanged?.Invoke(estado);
 
             var descubiertas = Datos.Lista(d, "salasDescubiertas").Where(o => o != null).Select(o => o.ToString()).ToList();
@@ -433,13 +440,14 @@ namespace BeastInstincts.Salas
         public Task AgregarCofresAsync(IEnumerable<string> cofres) => Task.CompletedTask;
         public Task AgregarCriaturasVencidasAsync(IEnumerable<string> criaturas) => Task.CompletedTask;
         public Task AgregarPuertasAsync(IEnumerable<string> puertas) => Task.CompletedTask;
+        public Task AgregarTrampasAsync(IEnumerable<string> sucesos) => Task.CompletedTask;
         public Task GuardarBolsaAsync(IReadOnlyDictionary<string, int> bolsa) => Task.CompletedTask;
         public Task SaveSharedAsync(string json) => Task.CompletedTask;
         public Task SaveHealthAsync(string playerId, IReadOnlyDictionary<int, int> hps) => Task.CompletedTask;
         public Task LeaveAsync() => Task.CompletedTask;
         public void Dispose() { }
 
-        void Silenciar() { Rejection = JoinRejection.None; _ = _clave; _ = _escena; _ = _dentro; OnStateChanged?.Invoke(null); OnDiscoveredChanged?.Invoke(null); OnOpenedChestsChanged?.Invoke(null); OnSavedBagChanged?.Invoke(null); OnDefeatedCreaturesChanged?.Invoke(null); OnSolvedDoorsChanged?.Invoke(null); Conectado?.Invoke(this); }
+        void Silenciar() { Rejection = JoinRejection.None; _ = _clave; _ = _escena; _ = _dentro; OnStateChanged?.Invoke(null); OnDiscoveredChanged?.Invoke(null); OnOpenedChestsChanged?.Invoke(null); OnSavedBagChanged?.Invoke(null); OnDefeatedCreaturesChanged?.Invoke(null); OnSolvedDoorsChanged?.Invoke(null); OnTrapsChanged?.Invoke(null); Conectado?.Invoke(this); }
 #endif
 
         void OnDestroy()

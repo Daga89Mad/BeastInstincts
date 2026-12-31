@@ -10,6 +10,8 @@ namespace Underveil.CoopBoard
         public int floor;                 // 1..4
         public Vector2Int pos;            // celda dentro de su planta; el ascensor está en (0,0)
         public bool central, boss;
+        /// <summary>Trampa de la sala (None = no es una sala trampa).</summary>
+        public TrapKind trap;
         /// <summary>Lado del muro en el que hay puerta → escena a la que lleva.</summary>
         public readonly Dictionary<DoorSide, string> links = new Dictionary<DoorSide, string>();
     }
@@ -72,10 +74,12 @@ namespace Underveil.CoopBoard
     ///    o de la sala normal. Los jefes no llevan a ninguna otra sala.
     ///  · Planta 4: ascensor, dos salas y el jefe final. Sus salas son siempre las mismas, colocadas al azar, y al
     ///    jefe final nunca se entra directamente desde el ascensor.
-    ///  · Cofres: uno o dos en cada sala sin jefe, así que siempre hay al menos dos por planta. Las llaves están
+    ///  · Una o dos salas trampa en cada planta (RoomTrap), pegadas al ascensor o a una sala normal. No llevan a ninguna
+    ///    otra sala, así que nunca hay que cruzarlas para llegar al jefe. No tienen criaturas ni emboscadas.
+    ///  · Cofres: uno o dos en cada sala sin jefe, así que siempre hay al menos tres por planta. Las llaves están
     ///    en salas distintas de las plantas 1 a 3; el resto de cofres sortea su contenido (ChestLoot).
     ///    Algunos esconden un enemigo, que depende de la mazmorra (DungeonCatalog).
-    ///  · Criaturas: unas cuantas paseando por cada sala sin jefe, según la mazmorra.
+    ///  · Criaturas: unas cuantas paseando por cada sala sin jefe ni trampa, según la mazmorra.
     ///  · Una puerta de cada planta está sellada con un minijuego (DoorPuzzle).
     ///  · Las puertas de cada sala se abren solo en los lados en los que hay otra sala.
     /// </summary>
@@ -92,6 +96,8 @@ namespace Underveil.CoopBoard
         private static readonly string[] Normals = { DungeonWorld.Main, DungeonWorld.Rect, DungeonWorld.UpperRect };
         private static readonly string[] BossRooms = { DungeonWorld.Boss, DungeonWorld.BossBlue, DungeonWorld.BossGreen };
         private static readonly string[] FinalNormals = { DungeonWorld.Floor4Hall, DungeonWorld.Floor4Vault };
+        /// <summary>Trampas que se sortean para cada sala trampa, por separado: se pueden repetir.</summary>
+        private static readonly TrapKind[] TrapKinds = { TrapKind.Mines, TrapKind.Numbers, TrapKind.Hidden, TrapKind.Sleeper };
         private static readonly DoorSide[] Sides = { DoorSide.Top, DoorSide.Bottom, DoorSide.Left, DoorSide.Right };
 
         /// <summary>
@@ -150,10 +156,28 @@ namespace Underveil.CoopBoard
                 Attach(final, new PlacedRoom { scene = scene, floor = FinalFloor }, ref rng);
             Attach(final, new PlacedRoom { scene = DungeonWorld.FinalBoss, floor = FinalFloor, boss = true }, ref rng, awayFromElevator: true);
             plan.rooms.AddRange(final);
+            PlaceTraps(plan);
             PlaceChests(plan);
             PlaceCreatures(plan);
             SealDoors(plan);
             return plan;
+        }
+
+        /// <summary>Añade las salas trampa de cada planta: cuántas, de qué tipo y dónde, al azar.</summary>
+        private static void PlaceTraps(DungeonPlan plan)
+        {
+            var rng = new Rng(plan.seed ^ Hash("trampas"));
+            for (int floor = 1; floor <= Floors; floor++)
+            {
+                var onFloor = plan.rooms.FindAll(r => r.floor == floor);
+                int count = TrapRules.MinPerFloor + rng.Range(TrapRules.MaxPerFloor - TrapRules.MinPerFloor + 1);
+                for (int i = 0; i < count; i++)
+                {
+                    var room = new PlacedRoom { scene = DungeonWorld.TrapScene(floor, i), floor = floor, trap = TrapKinds[rng.Range(TrapKinds.Length)] };
+                    Attach(onFloor, room, ref rng);
+                    plan.rooms.Add(room);
+                }
+            }
         }
 
         /// <summary>
@@ -194,7 +218,7 @@ namespace Underveil.CoopBoard
             var rng = new Rng(plan.seed ^ Hash("criaturas"));
             foreach (var room in plan.rooms)
             {
-                if (room.boss) continue;
+                if (room.boss || room.trap != TrapKind.None) continue;
                 int floor = 0;
                 foreach (char c in DungeonWorld.BaseMapFor(room.scene)) if (c == '.') floor++;
                 int max = floor >= BigRoom ? dungeon.maxWanderers : Mathf.Max(dungeon.minWanderers, dungeon.maxWanderers - 1);
@@ -230,7 +254,7 @@ namespace Underveil.CoopBoard
             // También los cofres con llave: si se pierde el combate se puede repetir, así que nunca se pierde una llave
             var dungeon = DungeonCatalog.Current;
             foreach (var chest in plan.chests)
-                if (rng.Range(100) < dungeon.chestEnemyPercent) chest.enemy = dungeon.chestEnemy;
+                if (plan.Find(chest.scene).trap == TrapKind.None && rng.Range(100) < dungeon.chestEnemyPercent) chest.enemy = dungeon.chestEnemy;
         }
 
         /// <summary>Pega 'room' a un lado libre, elegido al azar, de una de las salas ya colocadas en la planta.</summary>
@@ -239,7 +263,7 @@ namespace Underveil.CoopBoard
             var options = new List<(PlacedRoom host, DoorSide side)>();
             foreach (var host in onFloor)
             {
-                if (host.boss || (awayFromElevator && host.central)) continue;
+                if (host.boss || host.trap != TrapKind.None || (awayFromElevator && host.central)) continue;
                 foreach (var side in Sides)
                 {
                     var cell = host.pos + Offset(side);
@@ -330,6 +354,7 @@ namespace Underveil.CoopBoard
             }
             Object.Destroy(layout);
             PutChests(cells, w, h, start, plan.chests.FindAll(c => c.scene == room.scene).Count, room.scene, ref rng);
+            if (room.trap == TrapKind.Sleeper) PutSleeper(cells, w, h, start, room.scene, ref rng);
 
             var sb = new System.Text.StringBuilder(w * h + h);
             for (int y = h - 1; y >= 0; y--)
@@ -380,6 +405,38 @@ namespace Underveil.CoopBoard
                 var pick = options[rng.Range(options.Count)];
                 cells[pick.x, pick.y] = 'J';
             }
+        }
+
+        /// <summary>
+        /// Tumba a la criatura dormida ('N') pegada a un cofre, sin cortar el paso a ninguna casilla ni a ningún cofre.
+        /// </summary>
+        private static void PutSleeper(char[,] cells, int w, int h, Vector2Int start, string scene, ref Rng rng)
+        {
+            int reach = Flood(cells, w, h, start).Count;
+            var options = new List<Vector2Int>();
+            for (int y = 1; y < h - 1; y++)
+                for (int x = 1; x < w - 1; x++)
+                {
+                    bool chest = false, free = true;
+                    foreach (var d in Around)
+                    {
+                        char n = cells[x + d.x, y + d.y];
+                        if (n == 'J') chest = true;
+                        if (n == 'D' || n == 'A' || n == 'B') free = false;
+                    }
+                    if (cells[x, y] != '.' || !chest || !free) continue;
+                    cells[x, y] = 'N';
+                    var seen = Flood(cells, w, h, start);
+                    bool open = seen.Count == reach - 1;
+                    for (int cy = 1; cy < h - 1; cy++)
+                        for (int cx = 1; cx < w - 1; cx++)
+                            if (cells[cx, cy] == 'J' && !System.Array.Exists(Around, d => seen.Contains(new Vector2Int(cx, cy) + d))) open = false;
+                    cells[x, y] = '.';
+                    if (open) options.Add(new Vector2Int(x, y));
+                }
+            if (options.Count == 0) { Debug.LogError($"[Mapa] No cabe la criatura dormida en {scene}."); return; }
+            var pick = options[rng.Range(options.Count)];
+            cells[pick.x, pick.y] = 'N';
         }
 
         private static bool ChestWithin(char[,] cells, int w, int h, Vector2Int c, int distance)

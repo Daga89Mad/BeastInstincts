@@ -52,6 +52,15 @@ namespace Underveil.CoopBoard
         /// <summary>Combate contra los enemigos de un cofre o una criatura. No es una sala del mapa: DungeonMap sabe contra quién es.</summary>
         public const string Ambush = "Ambush3D";
 
+        // Salas trampa: hasta dos por planta. Qué trampa tiene cada una lo sortea DungeonPlanner
+        public static readonly string[] TrapRooms =
+        {
+            "Trap1A3D", "Trap1B3D", "Trap2A3D", "Trap2B3D", "Trap3A3D", "Trap3B3D", "Trap4A3D", "Trap4B3D",
+        };
+        /// <summary>Escena de la sala trampa número 'index' (0 o 1) de una planta.</summary>
+        public static string TrapScene(int floor, int index) => TrapRooms[(floor - 1) * 2 + index];
+        public static bool IsTrap(string scene) => System.Array.IndexOf(TrapRooms, scene) >= 0;
+
         /// <summary>Escena de la que venimos (null al arrancar el juego).</summary>
         public static string LastScene;
         /// <summary>true si hemos llegado en ascensor (se aparece dentro de él).</summary>
@@ -117,14 +126,14 @@ namespace Underveil.CoopBoard
                 case Floor1:
                 case Floor4Vault: return DungeonLayout.Floor1RoomMap;
                 case UpperRect: return DungeonLayout.UpperRectRoomMap;
-                default: return null;
+                default: return IsTrap(scene) ? DungeonLayout.TrapRoomMap : null;
             }
         }
 
-        public static string NameOf(string scene) => scene != null && Names.TryGetValue(scene, out var n) ? n : scene;
+        public static string NameOf(string scene) => IsTrap(scene) ? "una sala trampa" : scene != null && Names.TryGetValue(scene, out var n) ? n : scene;
 
         /// <summary>¿Es una escena de la mazmorra?</summary>
-        public static bool IsRoom(string scene) => scene != null && Names.ContainsKey(scene);
+        public static bool IsRoom(string scene) => scene != null && (Names.ContainsKey(scene) || IsTrap(scene));
 
         /// <summary>Datos del jefe. returnScene es la sala vecina en esta partida (la inicial fuera de Play).</summary>
         public static bool TryBoss(string scene, out BossInfo info)

@@ -20,7 +20,7 @@ namespace Underveil.CoopBoard
     ///   '^' suelo de la plataforma elevada        'Z' tramo de escaleras (se cruza con Subir/Bajar)
     ///   'Q' cofre sobre la plataforma            'J' cofre que se abre desde una casilla contigua (los coloca DungeonPlanner)
     ///   'L' pie de las escaleras (abajo)
-    ///   'M' rellano de las escaleras (arriba)
+    ///   'M' rellano de las escaleras (arriba)      'N' criatura dormida de una sala trampa (TrapSleeper; la coloca DungeonPlanner)
     ///   'E' ascensor cilíndrico (se elige planta desde el panel)
     /// </summary>
     [CreateAssetMenu(menuName = "Underveil/Coop Board/Dungeon Layout", fileName = "DungeonLayout")]
@@ -116,6 +116,18 @@ namespace Underveil.CoopBoard
             "#F.....AB.....F#\n" +
             "#______D_______#";
 
+        /// <summary>Sala trampa: despejada, para elegir casilla. Las puertas y los cofres los coloca DungeonPlanner.</summary>
+        public const string TrapRoomMap =
+            "#############\n" +
+            "#F.........F#\n" +
+            "#...........#\n" +
+            "#..C.....C..#\n" +
+            "#...........#\n" +
+            "#..C.....C..#\n" +
+            "#...........#\n" +
+            "#F...A.B...F#\n" +
+            "#___________#";
+
         [TextArea(14, 30)]
         public string map = MainMap;
 
@@ -156,7 +168,7 @@ namespace Underveil.CoopBoard
         }
 
         public static bool IsWalkableChar(char ch) =>
-            ch != '#' && ch != '~' && ch != 'F' && ch != 'C' && ch != '_' && ch != 'P' && ch != 'K' && ch != 'Z' && ch != 'J';
+            ch != '#' && ch != '~' && ch != 'F' && ch != 'C' && ch != '_' && ch != 'P' && ch != 'K' && ch != 'Z' && ch != 'J' && ch != 'N';
 
         /// <summary>Nivel de altura de una casilla: 0 suelo, 1 plataforma elevada. El tramo 'Z' está a medias.</summary>
         public static float LevelOfChar(char ch) => ch == '^' || ch == 'M' || ch == 'Q' ? 1f : ch == 'Z' ? 0.5f : 0f;

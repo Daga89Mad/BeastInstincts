@@ -17,6 +17,8 @@ namespace Underveil.CoopBoard
     /// (3 personajes elegidos en el lobby) y, en cada turno, cada personaje:
     ///   1. Tira el dado  →  2. Casillas alcanzables en verde  →  3. Toca una casilla (camina)
     ///   4. "Siguiente personaje" (o "Cerrar turno" con el último)
+    /// En las salas trampa (RoomTrap), la casilla puede pedir otra tirada al caer en ella o explotar al cerrar el turno, o
+    /// hay que tirar también el dado de ruido antes de elegirla.
     /// Los personajes caídos en un combate siguen en el suelo y se saltan su turno hasta que otro, propio o del compañero,
     /// se pone a su lado y los rescata (gasta su turno). Si no queda nadie en pie en la partida, el primero se levanta solo.
     /// Después se espera a que el compañero cierre su turno  →  nueva ronda.
@@ -25,7 +27,7 @@ namespace Underveil.CoopBoard
     /// </summary>
     public class CoopBoardTurnManager : MonoBehaviour
     {
-        public enum Phase { Connecting, WaitingPartnerJoin, ReadyToRoll, Rolling, ChoosingTile, Moving, ReadyToEnd, WaitingPartner, Error }
+        public enum Phase { Connecting, WaitingPartnerJoin, ReadyToRoll, Rolling, ChoosingTile, Moving, TrapCheck, TrapRolling, NoiseCheck, NoiseRolling, ReadyToEnd, WaitingPartner, Error }
 
         [Header("Escena")]
         public DungeonBoard3D board;
@@ -89,6 +91,7 @@ namespace Underveil.CoopBoard
         private async void Start()
         {
             EnsureDoors();   // antes de crear el servicio: el compañero simulado usa este mismo mapa
+            PrepareTrap();
             dice.OnRolled += OnDiceRolled;
             // El dado se lanza al empezar la pulsación (no al soltar), sin depender de la UI ni del arrastre
             cameraRig.pressInterceptor = screen => dice.Interactable && dice.HandleTap(screen);
@@ -159,6 +162,7 @@ namespace Underveil.CoopBoard
         {
             RefreshContextButton();
             RefreshElevatorButtons();
+            if (_trapFloor != null) _trapFloor.Refresh();
         }
 
         private void OnDestroy()
@@ -187,6 +191,8 @@ namespace Underveil.CoopBoard
                 _localPlaced = true;
             }
 
+            if (_trapFloor != null) _trapFloor.Show(s.CurrentRound);
+            if (_sleeper != null) _sleeper.Show(s.CurrentRound);
             _meState = mine;
             _partnerState = partner;
             ShowPartner(partner);
@@ -289,8 +295,10 @@ namespace Underveil.CoopBoard
         }
 
         private System.Threading.Tasks.Task SaveHealth(string playerId, int index, int hp) =>
-            _service is ICoopTeamMatchService ts ? ts.SaveHealthAsync(playerId, new Dictionary<int, int> { [index] = hp })
-                                                 : System.Threading.Tasks.Task.CompletedTask;
+            SaveHealth(playerId, new Dictionary<int, int> { [index] = hp });
+
+        private System.Threading.Tasks.Task SaveHealth(string playerId, Dictionary<int, int> hps) =>
+            _service is ICoopTeamMatchService ts ? ts.SaveHealthAsync(playerId, hps) : System.Threading.Tasks.Task.CompletedTask;
 
         /// <summary>Se ve al momento, sin esperar a que la partida lo devuelva.</summary>
         private static void ApplyHealth(CoopPlayerState p, List<BoardCharacter> team, int index, int hp)
@@ -340,8 +348,16 @@ namespace Underveil.CoopBoard
         /// </summary>
         private void StartRound(int round, string extra)
         {
+            if (_trap != null && !_trapEntered)
+            {
+                _trapEntered = true;
+                extra = "\n" + _trap.Hint;
+                _trap.Enter(round, _mine.Select(c => c.Cell));
+                _trapFloor.Refresh();
+            }
+            if (_trap != null && _trap.Strikes(round, _service.LocalPlayerId)) { WakeSleeper(round, extra); return; }
             var creatures = DungeonCreatures.Current;
-            if (creatures == null) { ActivateCharacter(0, extra); return; }
+            if (creatures == null || _trap != null) { ActivateCharacter(0, extra); return; }
 
             SetPhase(Phase.Moving, "Las criaturas se mueven…");
             creatures.Resolve(round, _mine.Where(c => !c.Fallen).Select(c => c.Cell).ToList(), text =>
@@ -377,7 +393,11 @@ namespace Underveil.CoopBoard
                 if (changed) c.SetAppearance(BoardTeam.FromJson(team[i]), partner.name);
                 var cell = partner.CellOf(i);
                 if (!_partnerPlaced) c.Place(cell, board.layout.FindFirst('R', cell));
-                else if (c.Cell != cell) c.MoveTo(cell);
+                else if (c.Cell != cell)
+                {
+                    if (c.Fallen) c.Place(cell);   // ha caído en una trampa al llegar: no se arrastra por el suelo
+                    else c.MoveTo(cell);
+                }
             }
             _partnerTeam = team;
             _partnerPlaced = true;
@@ -392,6 +412,8 @@ namespace Underveil.CoopBoard
             _active = index;
             localCharacter = _mine[index];
             _roll = 0;
+            _steps = _noiseDie = 0;
+            ShowSteps(null);
             _turnStart = localCharacter.Cell;
             cameraRig.FocusOn(localCharacter.transform.position);
             string who = _mine.Count > 1 ? $"{localCharacter.DisplayName} ({index + 1}/{_mine.Count}): " : "";
@@ -408,6 +430,8 @@ namespace Underveil.CoopBoard
 
         private void OnDiceRolled(int value)
         {
+            if (CurrentPhase == Phase.TrapRolling) { ResolveTrapRoll(value); return; }
+            if (CurrentPhase == Phase.NoiseRolling) { ResolveNoiseRoll(value); return; }
             if (CurrentPhase != Phase.Rolling) return;
             _roll = value;
             _prev = board.layout.Reachable(localCharacter.Cell, value, exactMovement);
@@ -415,6 +439,11 @@ namespace Underveil.CoopBoard
             if (_targets.Count == 0)
             {
                 SetPhase(Phase.ReadyToEnd, $"Has sacado un {value}, pero no puedes moverte. Cierra turno.");
+                return;
+            }
+            if (_trap != null && _trap.NoiseDie)
+            {
+                SetPhase(Phase.NoiseCheck, $"Puedes avanzar hasta {value}. Ahora tira el dado de ruido: cuanto más alto, más suena cada casilla.");
                 return;
             }
             board.Highlight(_targets);
@@ -429,8 +458,15 @@ namespace Underveil.CoopBoard
                 RefreshContextButton();
             RefreshElevatorButtons();
             }
+            if (CurrentPhase == Phase.TrapCheck && dice.IsRolling)
+            {
+                CurrentPhase = Phase.TrapRolling;   // ya no se puede cambiar de casilla
+                board.ClearHighlight();
+                _targets.Clear();
+            }
+            if (CurrentPhase == Phase.NoiseCheck && dice.IsRolling) CurrentPhase = Phase.NoiseRolling;
             if (!cameraRig.TryGetTap(out var screen)) return;
-            if (CurrentPhase != Phase.ChoosingTile && CurrentPhase != Phase.ReadyToEnd) return;
+            if (CurrentPhase != Phase.ChoosingTile && CurrentPhase != Phase.TrapCheck && CurrentPhase != Phase.ReadyToEnd) return;
             if (!board.ScreenToCell(cameraRig.Cam, screen, out var cell)) return;
             if (!board.IsHighlighted(cell)) return;
             MoveLocalTo(cell);
@@ -445,8 +481,16 @@ namespace Underveil.CoopBoard
             SetPhase(Phase.Moving, "Moviendo…");
             localCharacter.MoveAlong(path, () =>
             {
+                _steps = path.Count;
                 OnLocalArrived?.Invoke(cell);
                 board.Highlight(_targets);
+                int toBeat = _trap != null ? _trap.ToBeat(cell) : 0;
+                if (toBeat > 0)
+                {
+                    SetPhase(Phase.TrapCheck, $"Has caído en un {toBeat}. Tira el dado y saca más, o perderás {_trap.Damage(MaxHp(_meState, _active))} PV.");
+                    return;
+                }
+                if (_trap != null && _trap.LandingReveals && board.layout.Get(cell) != 'D') { LandHidden(cell); return; }
                 char ch = board.layout.Get(cell);
                 SetPhase(Phase.ReadyToEnd, SealedHere(cell) != null ? "La puerta está sellada. Resuelve su minijuego o cierra turno."
                     : OnDoor(cell) ? "Has llegado a la puerta. Cierra turno: en tu próximo turno podrás abrirla."
@@ -466,10 +510,21 @@ namespace Underveil.CoopBoard
             _teamRolls[_active] = _roll;
             if (!IsLastCharacter)
             {
+                _trap?.CharacterDone(_steps, _noiseDie);
                 ActivateCharacter(_active + 1);
                 return;
             }
 
+            if (_trap != null && _blastRound != _playingRound)
+            {
+                _blastRound = _playingRound;   // si falla el envío y se reintenta, no vuelve a explotar ni a sonar
+                _trap.CharacterDone(_steps, _noiseDie);
+                _trap.TeamDone(_playingRound, _service.LocalPlayerId);
+                ShowSteps(null);
+                if (_trap.ChestNoise > 0) _targets.Clear();   // el ruido ya está hecho: no se puede rectificar
+                await Blast(_playingRound);
+                if (this == null) return;
+            }
             SetPhase(Phase.WaitingPartner, "Enviando turno…");
             var cells = _mine.Select(c => c.Cell).ToList();
             try
@@ -479,6 +534,129 @@ namespace Underveil.CoopBoard
                 OnLocalTurnEnded?.Invoke(localCharacter.Cell, _roll);
             }
             catch (Exception) { board.Highlight(_targets); SetPhase(Phase.ReadyToEnd, "No se pudo enviar el turno. Reintenta."); }
+        }
+
+        // ───────────────────────── Salas trampa ─────────────────────────
+
+        private RoomTrap _trap;          // null si la sala no tiene trampa
+        private TrapFloor _trapFloor;
+        private bool _trapEntered;
+        private int _blastRound = -1;    // última ronda en la que ya han explotado las casillas
+        private int _steps;              // casillas que ha andado en este turno el personaje activo
+        private int _noiseDie;           // su dado de ruido (0 = no lo ha tirado)
+        private TrapSleeper _sleeper;
+
+        private void PrepareTrap()
+        {
+            var room = DungeonMap.Plan.Find(SceneName);
+            _trap = room == null ? null : RoomTrap.Create(room.trap, DungeonMap.Plan.seed, SceneName, board.layout, DungeonMap.Traps);
+            if (_trap == null) return;
+            _trapFloor = board.gameObject.AddComponent<TrapFloor>();
+            _trapFloor.Init(board, _trap);
+            if (_trap is SleeperTrap)
+            {
+                _sleeper = board.gameObject.AddComponent<TrapSleeper>();
+                _sleeper.Init(board, _trap);
+            }
+        }
+
+        /// <summary>Le dice a la trampa a cuántos pasos está cada casilla que se puede elegir (null = ya no se elige).</summary>
+        private void ShowSteps(List<Vector2Int> targets)
+        {
+            if (_trap == null) return;
+            _trap.Choosing(targets?.ToDictionary(c => c, c => DungeonLayout.BuildPath(_prev, localCharacter.Cell, c).Count), _noiseDie);
+            _trapFloor.Refresh();
+        }
+
+        /// <summary>Con el dado de ruido tirado ya se ve cuánto sonaría ir a cada casilla.</summary>
+        private void ResolveNoiseRoll(int value)
+        {
+            _noiseDie = value;
+            int noise = _trap.StepNoise(value);
+            board.Highlight(_targets);
+            ShowSteps(_targets);
+            SetPhase(Phase.ChoosingTile, $"Dado de ruido: {value}. " + (noise == 0 ? "Puedes avanzar sin hacer ruido."
+                : $"Cada casilla suma {noise} de ruido. Elige una o cierra turno sin moverte."));
+        }
+
+        /// <summary>La barra de ruido se ha llenado: la criatura golpea a todo el equipo, vuelve a dormirse y empieza la ronda.</summary>
+        private async void WakeSleeper(int round, string extra)
+        {
+            SetPhase(Phase.Moving, _trap.StruckText);
+            _sleeper.Wake();
+            cameraRig.FocusOn(_sleeper.Position);
+            await System.Threading.Tasks.Task.Delay(1100);
+            if (this == null) return;
+            var hit = new List<int>();
+            for (int i = 0; i < _mine.Count; i++) if (!_mine[i].Fallen) hit.Add(i);
+            if (hit.Count > 0)
+            {
+                _trapFloor.Explode(hit.Select(i => _mine[i].Cell).ToList());
+                ShowMessage(_trap.StruckText + " " + Hurt(hit));
+            }
+            await System.Threading.Tasks.Task.Delay(2400);
+            if (this == null || _playingRound != round || CurrentPhase != Phase.Moving) return;
+            ActivateCharacter(0, "\nLa criatura vuelve a dormirse." + extra);
+        }
+
+        /// <summary>Tirada para superar el número de la casilla en la que se ha caído.</summary>
+        private void ResolveTrapRoll(int value)
+        {
+            int toBeat = _trap.ToBeat(localCharacter.Cell);
+            if (value > toBeat)
+            {
+                SetPhase(Phase.ReadyToEnd, $"Has sacado un {value} y superas el {toBeat}. Cierra turno.");
+                return;
+            }
+            string text = Hurt(new List<int> { _active });
+            SetPhase(Phase.ReadyToEnd, $"Has sacado un {value} y no superas el {toBeat}. {text}");
+        }
+
+        /// <summary>Se descubre la casilla en la que se ha caído. Ya no se puede elegir otra.</summary>
+        private void LandHidden(Vector2Int cell)
+        {
+            board.ClearHighlight();
+            _targets.Clear();
+            bool mine = _trap.Spring(cell);
+            _trapFloor.Refresh();
+            if (mine) _trapFloor.Explode(new[] { cell });
+            SetPhase(Phase.ReadyToEnd, mine ? "¡Había una mina! " + Hurt(new List<int> { _active })
+                : "No salta ninguna mina. El número dice cuántas hay alrededor. Cierra turno.");
+        }
+
+        /// <summary>Las casillas de esta ronda hacen daño: hieren a los personajes propios que estén en ellas.</summary>
+        private async System.Threading.Tasks.Task Blast(int round)
+        {
+            var cells = _trap.Struck(round);
+            if (cells.Count == 0) return;
+            board.ClearHighlight();
+            _targets.Clear();
+            SetPhase(Phase.WaitingPartner, _trap.StruckText);
+            _trapFloor.Explode(cells);
+            await System.Threading.Tasks.Task.Delay(700);
+            if (this == null) return;
+            var hit = new List<int>();
+            for (int i = 0; i < _mine.Count; i++)
+                if (!_mine[i].Fallen && cells.Contains(_mine[i].Cell)) hit.Add(i);
+            ShowMessage(_trap.StruckText + " " + (hit.Count > 0 ? Hurt(hit) : "Tu equipo se libra."));
+            await System.Threading.Tasks.Task.Delay(hit.Count > 0 ? 1800 : 900);
+        }
+
+        /// <summary>La trampa quita vida a estos personajes propios. Con 0 PV caen al suelo, como en un combate. Devuelve el texto.</summary>
+        private string Hurt(List<int> team)
+        {
+            var hps = new Dictionary<int, int>();
+            var text = new List<string>();
+            foreach (int i in team)
+            {
+                int max = MaxHp(_meState, i), damage = _trap.Damage(max);
+                int hp = Mathf.Max(0, TeamHealth.Of(_meState.hps, i, max) - damage);
+                hps[i] = hp;
+                text.Add($"{_mine[i].DisplayName} pierde {damage} PV{(hp == 0 ? " y cae al suelo" : "")}.");
+            }
+            foreach (var kv in hps) ApplyHealth(_meState, _mine, kv.Key, kv.Value);
+            _ = SaveHealth(_meState.id, hps);
+            return string.Join(" ", text);
         }
 
         private static string SceneName => SceneManager.GetActiveScene().name;
@@ -494,6 +672,7 @@ namespace Underveil.CoopBoard
         private IEnumerator EnterDoor(string target)
         {
             cameraRig.FocusOn(localCharacter.transform.position, 0.45f);
+            _trap?.TeamDone(_playingRound, _service.LocalPlayerId);   // lo que ya ha sonado esta ronda cuenta para el compañero
             yield return new WaitForSeconds(doorTransitionDelay);
             if (Application.CanStreamedLevelBeLoaded(target))
             {
@@ -717,6 +896,7 @@ namespace Underveil.CoopBoard
                 return;
             }
             string text = DungeonMap.OpenChest(_chestId);
+            _trap?.ChestOpened(_playingRound, _chestId);
             if (!string.IsNullOrEmpty(text)) ShowMessage(text);
             RefreshContextButton();
             RefreshElevatorButtons();
@@ -761,7 +941,7 @@ namespace Underveil.CoopBoard
             else if (chest)
             {
                 _contextTitle.text = "ABRIR COFRE";
-                _contextSub.text = $"Llaves: {DungeonMap.Keys}/{DungeonMap.KeysNeeded}";
+                _contextSub.text = $"Llaves: {DungeonMap.Keys}/{DungeonMap.KeysNeeded}" + (_trap != null && _trap.ChestNoise > 0 ? $" · Ruido +{_trap.ChestNoise}" : "");
             }
             else if (stairs)
             {
@@ -823,7 +1003,7 @@ namespace Underveil.CoopBoard
         {
             CurrentPhase = p;
             if (statusText) statusText.text = msg;
-            dice.Interactable = p == Phase.ReadyToRoll;
+            dice.Interactable = p == Phase.ReadyToRoll || p == Phase.TrapCheck || p == Phase.NoiseCheck;
             endTurnButton.interactable = p == Phase.ReadyToEnd || (allowStay && p == Phase.ChoosingTile);
             if (_endTitle) _endTitle.text = IsLastCharacter ? "Cerrar turno" : "Siguiente personaje";
             RefreshContextButton();

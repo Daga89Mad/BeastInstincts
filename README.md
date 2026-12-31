@@ -21,7 +21,8 @@ Al entrar en una partida se genera un mapa nuevo con 4 plantas unidas por el asc
 (LowerRoom3D, StairsRoom3D o Floor1Room3D), una sala normal y un jefe, repartidos al azar.
 La planta 4 tiene tres salas propias
 (Floor4Room3D, Floor4Hall3D y Floor4Vault3D) y el jefe final (FinalBoss3D).
-Las 13 salas y Ambush3D (el combate de los cofres) tienen que estar en Build Settings. La semilla sale del id de la sala online, así que
+Además, cada planta tiene 1 o 2 salas trampa (Trap1A3D, Trap1B3D... Trap4B3D).
+Las 13 salas, las 8 salas trampa y Ambush3D (el combate de los cofres) tienen que estar en Build Settings. La semilla sale del id de la sala online, así que
 los dos jugadores tienen el mismo mapa. El botón **MAPA** enseña lo descubierto hasta el momento.
 
 En cada sala sin jefe hay uno o dos cofres. Cinco de ellos, en salas distintas de las plantas 1 a 3, guardan
@@ -30,7 +31,12 @@ las llaves que hacen falta para subir a la planta 4. Los objetos que salen en lo
 mazmorra y su probabilidad están en `Scripts/Map/DungeonCatalog.cs`. La ropa, las armas y las reliquias se guardan en `Jugadores/{uid}/Inventario`
 (regla de Firestore en `Docs/Menu-Salas.md`).
 
-Por las salas sin jefe pasean criaturas (en las ruinas, de 1 a 3 Espectros óseos). Se eligen en `DungeonCatalog`
+Las salas trampa solo tienen una puerta, así que nunca hace falta cruzarlas, y no hay en ellas criaturas ni emboscadas.
+Tienen 1 o 2 cofres, que pueden guardar llaves. De la semilla salen cuántas hay en cada planta y de qué tipo es cada una (se pueden repetir):
+suelo minado, números, casillas ocultas o criatura dormida. Las reglas están en `Scripts/Traps/RoomTrap.cs` y los valores
+para ajustar (daño, porcentajes, minas, ruido) en `TrapRules`. `TrapFloor` dibuja lo que se ve en el suelo y `TrapSleeper`, la criatura dormida.
+
+Por las demás salas sin jefe pasean criaturas (en las ruinas, de 1 a 3 Espectros óseos). Se eligen en `DungeonCatalog`
 (`wanderer`, `minWanderers`, `maxWanderers`, vida, daño, altura). `CreatureWalk` calcula en qué casilla está cada una en
 cada ronda a partir de la semilla, así que no hay que sincronizarlas: solo las vencidas. Al empezar cada ronda se llama a
 `DungeonCreatures.Resolve`, que las mueve una casilla y avisa si alguna ha encontrado al jugador (misma casilla o contigua,
