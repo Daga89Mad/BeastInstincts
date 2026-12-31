@@ -148,7 +148,8 @@ descubiertas y le dice al mapa en qué sala está el compañero.
 - **Secuencia de luces** (`LightSequence`): 6 paneles con su sonido. Se repite el orden en que se encienden: empieza con 3 y suma una
   luz por ronda, hasta la de 7 (5 rondas). Al fallar, o al cerrar la ventana, se vuelve a la ronda 1 con otra secuencia.
 - **Mezcla química** (`ChemistryMix`): 6 tubos de 4 partes, 4 llenos con 4 colores mezclados y 2 vacíos. Se toca un tubo y luego otro para
-  verter, solo sobre el mismo color o en un tubo vacío. Se puede deshacer y reiniciar. La mezcla inicial siempre tiene solución.
+  verter, solo sobre el mismo color o en un tubo vacío. Se puede deshacer y reiniciar. La mezcla inicial siempre tiene solución. Los tubos y los líquidos son
+  imágenes renderizadas con materiales físicos, por capas (`CoopBoard/Resources/Puzzles/MezclaQuimica`).
 - Para añadir otro minijuego: `DoorPuzzle` (qué hay que tocar está en su comentario). El que lleva cada puerta se sortea.
 
 ## Combate: dados, energía, evolución y caídos
