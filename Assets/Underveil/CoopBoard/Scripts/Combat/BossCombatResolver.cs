@@ -106,7 +106,7 @@ namespace Underveil.CoopBoard.Combat
     ///  4. El ataque del jugador cuenta una sola vez: si recibe varios movimientos, en los siguientes solo
     ///     se usan sus escudos (si defendió). Si atacó y el jefe no le eligió, su ataque entra sin oposición.
     ///  5. Energía: cada dado con espada del jefe cuando ataca carga la barra del personaje atacado, aunque la pare con un
-    ///     escudo. Las espadas del propio personaje al atacar también (CombatRules.OwnSwordsCharge). Evolucionado no carga.
+    ///     escudo. Las espadas del propio personaje no cuentan. Evolucionado no carga.
     ///  Objetos: antes de todo se usan los objetos (ChestLoot): curar, mejoras para el resto del combate, daño
     ///     mágico, aturdir al jefe (no hace movimientos esa ronda), huida segura o levantar a un K.O.
     ///     Quien usa un objeto no ataca ni se defiende esa ronda.
@@ -250,7 +250,6 @@ namespace Underveil.CoopBoard.Combat
                     {
                         attacked.Add(p.id);
                         int perSword = p.Stats.danoEspada + p.bonusDamage;
-                        ChargeOwn(p);
                         ev.damageToBoss = ev.bossAction == CombatAction.Defend
                             ? Math.Max(0, pSw - bSh) * perSword
                             : pSw * perSword;
@@ -276,17 +275,11 @@ namespace Underveil.CoopBoard.Combat
                 if (res.bossHp <= 0) break;
                 if (f.hp <= 0 || f.fled || f.action != CombatAction.Attack || attacked.Contains(f.id)) continue;
                 int dmg = (CombatDice.Count(f.action, f.faces, DieFace.Sword) + f.bonusSwords) * (f.Stats.danoEspada + f.bonusDamage);
-                ChargeOwn(f);
                 res.bossHp = Math.Max(0, res.bossHp - dmg);
                 res.events.Add(new BattleEvent { kind = BattleEventKind.Strike, playerId = f.id, damageToBoss = dmg, bossHpAfter = res.bossHp, playerHpAfter = f.hp, energyAfter = f.energy });
             }
 
             return res;
-        }
-
-        private static void ChargeOwn(Fighter f)
-        {
-            if (CombatRules.OwnSwordsCharge) Charge(f, CombatDice.Count(CombatAction.Attack, f.faces, DieFace.Sword));
         }
 
         private static void Charge(Fighter f, int swords)
