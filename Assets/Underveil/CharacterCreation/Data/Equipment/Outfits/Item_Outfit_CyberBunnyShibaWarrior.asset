@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_CyberBunnyShibaWarrior
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.cyberbunnyshibawarrior
-  displayName: Guerrero Cyber Bunny
+  displayName: Conejo Mecha
   family: 1
   slot: 0
   stage: 1

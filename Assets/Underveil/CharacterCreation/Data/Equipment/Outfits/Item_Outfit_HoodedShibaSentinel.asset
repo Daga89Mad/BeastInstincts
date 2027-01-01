@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_HoodedShibaSentinel
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.hoodedshibasentinel
-  displayName: Centinela Encapuchado
+  displayName: Centinela
   family: 1
   slot: 0
   stage: 0

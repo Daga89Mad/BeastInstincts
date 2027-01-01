@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_RunicChimpSage
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.runicchimpsage
-  displayName: "Sabio R\xFAnico"
+  displayName: "T\xFAnica R\xFAnica"
   family: 4
   slot: 0
   stage: 0

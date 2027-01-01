@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_GearwhiskerClockworkCat
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.gearwhiskerclockworkcat
-  displayName: Relojero Steampunk
+  displayName: Steampunk
   family: 0
   slot: 0
   stage: 0

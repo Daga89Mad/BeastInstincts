@@ -27,11 +27,12 @@ namespace Underveil.CharacterCreation
         /// <summary>Fichas de combate de la forma base y de la evolución (las pone FichasPersonajes al entrar en la sala).</summary>
         public FichaCombate stats, evolvedStats;
 
-        /// <summary>Ficha con la que se lucha, ya con los dados de su nivel.</summary>
+        /// <summary>Ficha con la que se lucha, ya con los dados de su nivel y los bonus del equipamiento que lleva.</summary>
         public FichaCombate CombatStats(bool evolvedForm)
         {
             var f = evolvedForm ? evolvedStats : stats;
-            return (f != null && f.Valida ? f : FichasPersonajes.De(modelId, evolvedForm)).ConNivel(level);
+            f = (f != null && f.Valida ? f : FichasPersonajes.De(modelId, evolvedForm)).ConNivel(level);
+            return BonusEquipo.Sumar(f, bodyItemId, headItemId, feetItemId, weaponItemId);
         }
 
         public string GetItemId(EquipmentSlot slot)

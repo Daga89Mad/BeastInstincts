@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BeastInstincts.Personajes;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -392,13 +393,19 @@ namespace Underveil.CharacterCreation
             {
                 var item = _c.GetEquipped(kv.Key);
                 int count = _c.GetItems(kv.Key).Count;
-                kv.Value.text = item != null ? item.displayName : (count == 0 ? "—" : "Ninguno");
+                kv.Value.text = item != null ? NameAndBonus(item) : (count == 0 ? "—" : "Ninguno");
                 kv.Value.color = item != null ? textColor : mutedText;
             }
 
             if (_c.equipmentMode) { RefreshEquipmentMode(); return; }
             if (_nameField.text != _c.CharacterName) _nameField.SetTextWithoutNotify(_c.CharacterName);
             _confirmButton.interactable = _c.CanConfirm;
+        }
+
+        private static string NameAndBonus(EquipmentItem item)
+        {
+            var bonus = BonusEquipo.De(item.id);
+            return bonus == null ? item.displayName : $"{item.displayName}\n<size=20>{bonus}</size>";
         }
 
         private void RebuildSwatches(CharacterModelDefinition model)

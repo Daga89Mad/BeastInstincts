@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_CyberBunnyChimp
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.cyberbunnychimp
-  displayName: Traje Cyber Bunny
+  displayName: Conejo Mecha
   family: 4
   slot: 0
   stage: 0

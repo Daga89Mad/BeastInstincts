@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_RunemarkedCatGuardian
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.runemarkedcatguardian
-  displayName: "Guardi\xE1n R\xFAnico"
+  displayName: Centinela
   family: 0
   slot: 0
   stage: 1

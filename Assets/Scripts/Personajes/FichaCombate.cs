@@ -34,10 +34,12 @@ namespace BeastInstincts.Personajes
         public static FichaCombate Evolucion() => new FichaCombate
         { vida = 600, danoEspada = 40, dadosAtaque = 3, dadosDefensa = 3, dadosMagia = 3, dadosHabilidad = 3 };
 
+        public FichaCombate Copia() => (FichaCombate)MemberwiseClone();
+
         /// Ficha a un nivel: un dado más de cada tipo por cada nivel por encima del 1.
         public FichaCombate ConNivel(int nivel)
         {
-            var f = (FichaCombate)MemberwiseClone();
+            var f = Copia();
             int mas = Math.Max(1, nivel) - 1;
             f.dadosAtaque = Dados(dadosAtaque + mas);
             f.dadosDefensa = Dados(dadosDefensa + mas);
