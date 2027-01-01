@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_RuneclawMysticFeline
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.runeclawmysticfeline
-  displayName: "Garra R\xFAnica"
+  displayName: "T\xFAnica R\xFAnica"
   family: 0
   slot: 0
   stage: 0

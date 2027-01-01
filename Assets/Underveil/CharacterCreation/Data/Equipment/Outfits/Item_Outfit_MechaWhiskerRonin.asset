@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_MechaWhiskerRonin
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.mechawhiskerronin
-  displayName: Mecha Ronin
+  displayName: Conejo Mecha
   family: 0
   slot: 0
   stage: 1

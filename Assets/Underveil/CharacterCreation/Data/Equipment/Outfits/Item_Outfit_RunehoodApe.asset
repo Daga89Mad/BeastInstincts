@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_RunehoodApe
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.runehoodape
-  displayName: "Simio R\xFAnico"
+  displayName: "T\xFAnica R\xFAnica"
   family: 4
   slot: 0
   stage: 1

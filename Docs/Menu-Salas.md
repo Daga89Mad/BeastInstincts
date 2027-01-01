@@ -179,6 +179,10 @@ porcentaje de la vida máxima (`TrapRules`). Con 0 PV el personaje cae al suelo,
 - **Evolución.** No gasta la acción y dura hasta el final del combate. Usa la ficha del registro evolucionado: un dado
   más de cada tipo y el doble de vida, daño por espada y atributos, escrito como valor fijo. La vida que le quedaba
   conserva la proporción. Los cinco atributos (fuerza, defensa...) aún no intervienen en el combate.
+- **Equipamiento.** Cada pieza puede sumar vida, daño por espada o dados a la ficha, en la forma base y en la evolución
+  (`BonusEquipo`; el bonus se calcula al leer la ficha y no se guarda). De momento solo suman los trajes: Conejo Mecha
+  +20 vida, Túnica Rúnica +1 dado de magia, Centinela +4 daño, Steampunk +1 dado de habilidad, Nómada +10 vida y +1 daño,
+  Ninja +1 daño y +1 dado de habilidad. El mismo traje tiene un id por raza, pero el mismo nombre y bonus.
 - **Dónde se ajusta.** En la escena de administrador (colección `characters`). Al abrirla, los registros que no
   tenían dados se completan y sus evoluciones pasan a valer el doble que su forma base. Las fichas se copian en la sala
   al pulsar EMPEZAR. Si no se puede leer la colección se usan los valores de `CharacterSeedData`, así que las reglas de

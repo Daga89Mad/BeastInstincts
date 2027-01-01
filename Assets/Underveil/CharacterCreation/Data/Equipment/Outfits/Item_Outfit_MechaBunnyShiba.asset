@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_MechaBunnyShiba
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.mechabunnyshiba
-  displayName: Traje Mecha Bunny
+  displayName: Conejo Mecha
   family: 1
   slot: 0
   stage: 0

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_ShadowChimpSentinel
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.shadowchimpsentinel
-  displayName: "Centinela Sombr\xEDo"
+  displayName: Centinela
   family: 4
   slot: 0
   stage: 0

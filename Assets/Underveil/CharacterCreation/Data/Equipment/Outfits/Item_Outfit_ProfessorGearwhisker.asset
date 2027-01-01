@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Item_Outfit_ProfessorGearwhisker
   m_EditorClassIdentifier: Assembly-CSharp::Underveil.CharacterCreation.EquipmentItem
   id: outfit.professorgearwhisker
-  displayName: Profesor Engranajes
+  displayName: Steampunk
   family: 4
   slot: 0
   stage: 0
