@@ -45,16 +45,8 @@ MonoBehaviour:
   bodyRegionMax: {x: 0.98, y: 0.72, z: 1}
   itemFits: []
   anchors:
-  - slot: 1
-    normalizedPosition: {x: 0.5, y: 0.97, z: 0.5}
-    localEuler: {x: 0, y: 0, z: 0}
-    scale: 1
   - slot: 0
     normalizedPosition: {x: 0.5, y: 0.55, z: 0.5}
-    localEuler: {x: 0, y: 0, z: 0}
-    scale: 1
-  - slot: 2
-    normalizedPosition: {x: 0.5, y: 0.02, z: 0.5}
     localEuler: {x: 0, y: 0, z: 0}
     scale: 1
   - slot: 3

@@ -3,7 +3,7 @@
 // Lo que cada pieza de equipamiento suma a la ficha de combate de quien la lleva.
 // El mismo traje tiene un id por raza y por forma, pero un solo bonus para todos.
 //
-// Para dar stats a otra pieza (cascos, botas, armas...) basta con añadir una línea
+// Para dar stats a otra pieza (por ejemplo, un arma) basta con añadir una línea
 // a Tabla con sus ids (EquipmentItem.id). Una pieza que no está aquí no suma nada.
 //
 // Se suma al leer la ficha (CharacterAppearance.CombatStats), nunca se guarda: los

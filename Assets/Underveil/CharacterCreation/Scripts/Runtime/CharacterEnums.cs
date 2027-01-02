@@ -15,8 +15,7 @@ namespace Underveil.CharacterCreation
     public enum EquipmentSlot
     {
         Cuerpo = 0,
-        Cabeza = 1,
-        Pies = 2,
+        // 1 era Cabeza y 2 era Pies: van con los trajes. No reutilizar esos números.
         Armas = 3
     }
 }
