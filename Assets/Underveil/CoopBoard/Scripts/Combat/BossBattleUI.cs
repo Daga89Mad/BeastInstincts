@@ -25,6 +25,9 @@ namespace Underveil.CoopBoard.Combat
         /// <summary>Se ha elegido un objeto de la lista (índice en ChestLoot.Items).</summary>
         public event Action<int> OnItemChosen;
 
+        /// <summary>Se ha elegido una habilidad de la lista (índice en RaceSkills.All).</summary>
+        public event Action<int> OnSkillChosen;
+
         private Canvas _canvas;
         private RectTransform _root, _menu, _cards;
         private CanvasGroup _menuGroup;
@@ -151,7 +154,7 @@ namespace Underveil.CoopBoard.Combat
             MenuButton("Objeto", "Usar algo de la bolsa", DiceFaceArt.BoltSprite(Color.white), new Color(0.75f, 0.5f, 1f), CombatAction.Item, true);
             MenuButton("Rescatar", $"Levanta a un caído ({CombatRules.RescuePercent} % PV)", DiceFaceArt.IconSprite(DieFace.Shield, Color.white), new Color(0.4f, 1f, 0.75f), CombatAction.Rescue, true);
             MenuButton("Huir", "3 dados de huida", DiceFaceArt.IconSprite(DieFace.Run, Color.white), new Color(0.35f, 1f, 0.55f), CombatAction.Flee, true);
-            SetMenuOptions(BeastInstincts.Personajes.FichaCombate.Base(), false, false, 0);
+            SetMenuOptions(BeastInstincts.Personajes.FichaCombate.Base(), false, false, 0, 0);
             ShowMenu(false, true);
         }
 
@@ -159,9 +162,9 @@ namespace Underveil.CoopBoard.Combat
 
         /// <summary>
         /// Ajusta el menú al personaje que elige: cuántos dados lanza, si puede evolucionar o rescatar, y si le llega el
-        /// mutágeno para la magia y para la habilidad.
+        /// mutágeno para la magia y para su habilidad más barata.
         /// </summary>
-        public void SetMenuOptions(BeastInstincts.Personajes.FichaCombate stats, bool canEvolve, bool canRescue, int mutagen)
+        public void SetMenuOptions(BeastInstincts.Personajes.FichaCombate stats, bool canEvolve, bool canRescue, int mutagen, int cheapestSkill)
         {
             bool Shows(CombatAction a) => (a != CombatAction.Evolve || canEvolve) && (a != CombatAction.Rescue || canRescue);
             int shown = 0;
@@ -178,10 +181,11 @@ namespace Underveil.CoopBoard.Combat
                 else if (b.action == CombatAction.Magic || b.action == CombatAction.Skill)
                 {
                     bool magic = b.action == CombatAction.Magic;
-                    int cost = CombatRules.MutagenCost(b.action), dice = magic ? stats.dadosMagia : stats.dadosHabilidad;
+                    int cost = magic ? CombatRules.MagicCost : cheapestSkill;
                     bool enough = mutagen >= cost;
-                    string dados = dice == 1 ? "1 dado" : $"{dice} dados";
-                    b.sub.text = enough ? $"{dados} · daño ×{CombatRules.DamagePercent(b.action) / 100f:0.#} · gasta {cost}"
+                    string dados = stats.dadosMagia == 1 ? "1 dado" : $"{stats.dadosMagia} dados";
+                    b.sub.text = enough && !magic ? "Elige una · los escudos no la paran"
+                               : enough ? $"{dados} · daño ×{CombatRules.DamagePercent(b.action) / 100f:0.#} · gasta {cost}"
                                         : $"{BeastInstincts.Personajes.FichaCombate.NombreMutageno}: {mutagen} de {cost}";
                     b.rt.GetComponent<Button>().interactable = enough;   // MenuButtonFx lo apaga
                 }
@@ -199,7 +203,7 @@ namespace Underveil.CoopBoard.Combat
         /// <summary>Un consumible que se puede elegir en combate.</summary>
         public struct ItemEntry
         {
-            public int index;          // en ChestLoot.Items
+            public int index;          // en ChestLoot.Items o RaceSkills.All
             public string name, description;
             public int count;
             public bool usable;        // p. ej. Revive sin nadie K.O.
@@ -208,11 +212,17 @@ namespace Underveil.CoopBoard.Combat
         private RectTransform _items;
 
         /// <summary>Sustituye el menú por la lista de objetos. "Volver" regresa al menú.</summary>
-        public void ShowItems(IList<ItemEntry> entries)
+        public void ShowItems(IList<ItemEntry> entries) =>
+            ShowList("Objetos", "No llevas objetos que se puedan usar en combate.", entries, 66f, i => OnItemChosen?.Invoke(i));
+
+        /// <summary>Sustituye el menú por las habilidades del personaje.</summary>
+        public void ShowSkills(IList<ItemEntry> entries) => ShowList("Habilidades", "", entries, 92f, i => OnSkillChosen?.Invoke(i));
+
+        private void ShowList(string heading, string emptyText, IList<ItemEntry> entries, float rowH, Action<int> onChosen)
         {
             ShowMenu(false, true);
             if (_items) Destroy(_items.gameObject);
-            const float rowH = 66f, gap = 8f, head = 104f;
+            const float gap = 8f, head = 104f;
             int rows = Mathf.Max(1, entries.Count);
             float h = head + rows * (rowH + gap) + rowH + 30f;
 
@@ -224,13 +234,13 @@ namespace Underveil.CoopBoard.Combat
             RoundImg(_items, RoundSp);
             _items.gameObject.AddComponent<Outline>().effectColor = new Color(neonA.r, neonA.g, neonA.b, 0.55f);
 
-            var title = Label(_items, "Title", "Objetos", 40, TextAlignmentOptions.Left, Color.white, FontStyles.Bold);
+            var title = Label(_items, "Title", heading, 40, TextAlignmentOptions.Left, Color.white, FontStyles.Bold);
             Place(title.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(34, -84), new Vector2(-30, -30), true);
 
             float y = -head;
             if (entries.Count == 0)
             {
-                var none = Label(_items, "Empty", "No llevas objetos que se puedan usar en combate.", 24, TextAlignmentOptions.TopLeft, new Color(1, 1, 1, 0.6f));
+                var none = Label(_items, "Empty", emptyText, 24, TextAlignmentOptions.TopLeft, new Color(1, 1, 1, 0.6f));
                 none.textWrappingMode = TextWrappingModes.Normal;
                 Place(none.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(34, y - rowH), new Vector2(-30, y), true);
                 y -= rowH + gap;
@@ -239,7 +249,7 @@ namespace Underveil.CoopBoard.Combat
             {
                 var entry = e;
                 ItemRow(entry.name + (entry.count > 1 ? $"  ×{entry.count}" : ""), entry.description, entry.usable,
-                        () => { HideItems(); OnItemChosen?.Invoke(entry.index); }, ref y, rowH, gap);
+                        () => { HideItems(); onChosen(entry.index); }, ref y, rowH, gap);
             }
             ItemRow("‹  Volver", "Elegir otra acción", true, () => { HideItems(); ShowMenu(true); }, ref y, rowH, gap);
         }

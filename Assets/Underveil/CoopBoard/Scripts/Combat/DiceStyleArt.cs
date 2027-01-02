@@ -6,8 +6,8 @@ namespace Underveil.CoopBoard.Combat
     public enum DieStyle { Normal, Magic, Skill }
 
     /// <summary>
-    /// Caras de los dados de magia (cristal morado con un círculo de runas) y de habilidad (piedra oscura con zarpazos
-    /// verdes). Se dibujan por distancias, así que los bordes salen suaves y los iconos llevan halo. Coordenadas de 0 a 128,
+    /// Caras de los dados de magia (cristal morado con un círculo de runas) y de habilidad (piedra oscura: garras
+    /// verdes si acierta, una raya si falla). Se dibujan por distancias, así que los bordes salen suaves y los iconos llevan halo. Coordenadas de 0 a 128,
     /// como en DiceFaceArt.
     /// </summary>
     public static class DiceStyleArt
@@ -33,7 +33,7 @@ namespace Underveil.CoopBoard.Combat
                 for (int x = 0; x < Size; x++)
                 {
                     var p = new Vector2((x + 0.5f) * 128f / Size, (y + 0.5f) * 128f / Size);
-                    var c = magic ? MagicBase(p, blank) : SkillBase(p, blank);
+                    var c = magic ? MagicBase(p, blank) : SkillBase(p);
                     float d = IconDistance(p, face);
                     float k = blank ? 0.45f : 1f;
                     c = Color.Lerp(c, c * 0.25f, Soft(d - 5f, 5f) * 0.85f * k);   // sombra detrás del icono
@@ -107,25 +107,14 @@ namespace Underveil.CoopBoard.Combat
             return d - 0.75f;
         }
 
-        private static Color SkillBase(Vector2 p, bool blank)
+        private static Color SkillBase(Vector2 p)
         {
             // Piedra oscura con grano
             float n = Noise(p * 0.11f) * 0.6f + Noise(p * 0.37f) * 0.4f;
             float r = (p - Mid).magnitude;
             var c = Color.Lerp(new Color(0.13f, 0.17f, 0.11f), new Color(0.035f, 0.055f, 0.035f), Mathf.Clamp01(r / 85f)) * (0.65f + n * 0.7f);
 
-            // Tres zarpazos en diagonal, con luz por dentro
             var hot = new Color(0.5f, 1f, 0.15f);
-            float d = 99f;
-            for (int i = -1; i <= 1; i++)
-            {
-                var off = new Vector2(i * 27f, i * -9f);
-                d = Mathf.Min(d, Slash(p, new Vector2(88f, 120f) + off, new Vector2(42f, 8f) + off, 4.6f));
-            }
-            c = Color.Lerp(c, c * 0.3f, Soft(d - 2.5f, 1.5f));          // borde hundido
-            c += hot * (Mathf.Exp(-Mathf.Max(0f, d) / 4f) * 0.3f);
-            c = Color.Lerp(c, new Color(0.24f, 0.62f, 0.08f), Soft(d, 0.7f) * (blank ? 1f : 0.85f));
-
             // Marco mellado
             float edge = Mathf.Min(Mathf.Min(p.x, p.y), Mathf.Min(128f - p.x, 128f - p.y));
             float chip = 3.2f + (Noise(p * 0.3f) - 0.5f) * 5f;
@@ -151,6 +140,14 @@ namespace Underveil.CoopBoard.Combat
                     float s = Polygon(p, Ward);
                     float cross = Mathf.Min(Segment(p, new Vector2(64, 38), new Vector2(64, 92)), Segment(p, new Vector2(46, 72), new Vector2(82, 72))) - 3.4f;
                     return Mathf.Min(Mathf.Abs(s + 3.5f) - 3.5f, cross);
+                case DieFace.Claw:   // tres zarpazos en diagonal
+                    float d = 99f;
+                    for (int i = -1; i <= 1; i++)
+                    {
+                        var off = new Vector2(i * 25f, i * -7f);
+                        d = Mathf.Min(d, Slash(p, new Vector2(82f, 110f) + off, new Vector2(44f, 18f) + off, 6.5f));
+                    }
+                    return d;
                 default:
                     return Segment(p, new Vector2(46, 64), new Vector2(82, 64)) - 4f;
             }

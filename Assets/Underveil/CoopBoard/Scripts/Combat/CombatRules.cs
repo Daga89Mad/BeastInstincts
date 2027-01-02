@@ -14,17 +14,17 @@ namespace Underveil.CoopBoard.Combat
 
         /// <summary>Mutágeno que gasta la acción Magia. Cada combate se empieza con todo (FichaCombate.mutageno).</summary>
         public const int MagicCost = 30;
-        /// <summary>Mutágeno que gasta la acción Habilidad.</summary>
-        public const int SkillCost = 50;
-        /// <summary>% del daño por espada con el que pegan la magia y la habilidad.</summary>
-        public const int MagicDamagePercent = 150, SkillDamagePercent = 200;
+        /// <summary>% del daño por espada con el que pega la magia.</summary>
+        public const int MagicDamagePercent = 150;
+        /// <summary>Si una habilidad falla, % de su coste que se gasta. Los costes y el acierto de cada una están en RaceSkills.</summary>
+        public const int SkillFailPercent = 50;
         /// <summary>Mutágeno que recupera cada personaje en pie al acabar la ronda.</summary>
         public const int MutagenPerRound = 5;
 
-        /// <summary>Mutágeno que gasta una acción (0 = ninguno).</summary>
-        public static int MutagenCost(CombatAction a) => a == CombatAction.Magic ? MagicCost : a == CombatAction.Skill ? SkillCost : 0;
+        /// <summary>Mutágeno que gasta una acción (0 = ninguno). Las habilidades tienen el suyo (RaceSkill.cost).</summary>
+        public static int MutagenCost(CombatAction a) => a == CombatAction.Magic ? MagicCost : 0;
         /// <summary>% del daño por espada con el que pega una acción.</summary>
-        public static int DamagePercent(CombatAction a) => a == CombatAction.Magic ? MagicDamagePercent : a == CombatAction.Skill ? SkillDamagePercent : 100;
+        public static int DamagePercent(CombatAction a) => a == CombatAction.Magic ? MagicDamagePercent : 100;
 
         /// <summary>% de su vida con la que se levanta un caído al que rescatan, en combate o en el tablero.</summary>
         public const int RescuePercent = 25;

@@ -172,13 +172,21 @@ porcentaje de la vida máxima (`TrapRules`). Con 0 PV el personaje cae al suelo,
 
 - **Dados.** Cada personaje tiene dados de ataque, defensa, magia y habilidad (`FichaCombate`): 2 de cada
   en el nivel 1 y uno más por nivel (`PersonajeJugador.nivel`; todavía nada lo sube). Atacar lanza los de ataque y
-  Defender los de defensa. Magia y Habilidad lanzan los suyos y gastan mutágeno. Tope: 8 dados.
+  Defender los de defensa. Magia lanza los suyos. Magia y Habilidad gastan mutágeno. Tope: 8 dados.
 - **Mutágeno.** Cada personaje tiene un máximo (`FichaCombate.mutageno`: 100, y 200 evolucionado) y empieza lleno cada combate.
   Recupera 5 por ronda. El equipo puede subir el máximo (`BonusEquipo.mutageno`).
-- **Magia y Habilidad.** Son ataques: las espadas hacen daño y los escudos las paran igual que al atacar. Cada espada quita más
-  (Magia ×1,5 y Habilidad ×2) a cambio de mutágeno (30 y 50). Sin bastante, el botón sale apagado. Se ajusta en `CombatRules`.
-  Sus dados tienen otro aspecto (`DiceStyleArt`): cristal morado con runas y piedra con zarpazos verdes, con halo y chispas.
-- **Enemigos.** Jefes de planta 3 dados y 30 de daño por espada; jefe final 5 dados y 25 (`DungeonWorld.Bosses`), criaturas y drones 2 (`DungeonCatalog`).
+- **Magia.** Es un ataque: los escudos paran las espadas igual, pero cada una quita 1,5 veces más. Gasta 30 (`CombatRules`).
+- **Habilidades** (`RaceSkills`). Dos por raza y una común, a elegir una cada vez. Gastan de 70 a 90 y los escudos no las paran. Se tira
+  un solo dado: con garras hace su efecto y con una raya falla y gasta la mitad (`CombatRules.SkillFailPercent`). Cada una tiene su coste, su
+  fuerza y su acierto (`hitPercent`, 50 % en todas: 3 caras con garras). Quien la usa no ataca ni se defiende esa ronda.
+  - Cánidos: Aullido (equipo +8 de daño por espada todo el combate) y Presa (el enemigo no actúa esa ronda).
+  - Felinos: Emboscada (100 de daño y esquiva todo esa ronda) y Garras afiladas (+16 de daño por espada suyo todo el combate).
+  - Homínidos: Meditación (cura al equipo un 15 % de su vida) y Despertar (levanta a un caído con el 50 %).
+  - Úrsidos: Muralla (nadie del equipo recibe daño esa ronda) y Piel de piedra (equipo +1 escudo al defenderse todo el combate).
+  - Todas: Instinto salvaje (120 de daño). Mustélidos y falcónidos solo tienen esta.
+  - Los dados de habilidad del personaje no se lanzan: la fuerza escrita es con 2, y cada dado más la sube a la mitad.
+  - Los dados de magia y de habilidad tienen su propio aspecto (`DiceStyleArt`): cristal morado con runas y piedra con garras verdes.
+- **Enemigos.** Jefes de planta 3 dados y 35 de daño por espada; jefe final 5 dados y 28 (`DungeonWorld.Bosses`), criaturas y drones 2 (`DungeonCatalog`).
 - **Energía.** Cada dado con espada del enemigo que ataca a un personaje le suma 1, aunque la pare con escudos. Las
   espadas que saca él al atacar no suman. Con 12 (`CombatRules.EnergyToEvolve`) sale el botón Evolucionar.
 - **Evolución.** No gasta la acción y dura hasta el final del combate. Usa la ficha del registro evolucionado: un dado

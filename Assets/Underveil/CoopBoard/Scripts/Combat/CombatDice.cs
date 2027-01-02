@@ -4,12 +4,14 @@ namespace Underveil.CoopBoard.Combat
 {
     /// <summary>
     /// Item: usar un consumible de la bolsa (ChestLoot.Items). Rescue: levantar a un compañero caído. Los dos gastan la
-    /// acción de la ronda. Magic y Skill son ataques más fuertes que gastan mutágeno (CombatRules). Evolve no gasta la acción: es solo el botón del menú, y viaja junto a la acción elegida.
+    /// acción de la ronda. Magic es un ataque más fuerte que gasta
+    /// mutágeno (CombatRules) y Skill, una habilidad (RaceSkills). Evolve no gasta la acción: es solo el botón del menú, y
+    /// viaja junto a la acción elegida.
     /// </summary>
     public enum CombatAction { Attack = 0, Defend = 1, Flee = 2, Skill = 3, Item = 4, Rescue = 5, Evolve = 6, Magic = 7 }
 
     /// <summary>Caras que pueden salir en los dados de combate y de huida.</summary>
-    public enum DieFace { Sword, Shield, Blank, Run, Stumble }
+    public enum DieFace { Sword, Shield, Blank, Run, Stumble, Claw }
 
     /// <summary>
     /// Reglas de los dados del combate contra el jefe.
@@ -27,7 +29,19 @@ namespace Underveil.CoopBoard.Combat
         public static readonly DieFace[] CombatFaces = { DieFace.Sword, DieFace.Sword, DieFace.Shield, DieFace.Shield, DieFace.Blank, DieFace.Blank };
         public static readonly DieFace[] FleeFaces = { DieFace.Run, DieFace.Run, DieFace.Stumble, DieFace.Stumble, DieFace.Stumble, DieFace.Blank };
 
+        private static readonly DieFace[][] SkillTables = new DieFace[7][];
+
         public static DieFace[] FacesFor(CombatAction a) => a == CombatAction.Flee ? FleeFaces : CombatFaces;
+
+        /// <summary>Dado de una habilidad: tantas caras con garras como diga su acierto y el resto, rayas.</summary>
+        public static DieFace[] FacesFor(RaceSkill s)
+        {
+            int n = s.HitFaces;
+            if (SkillTables[n] != null) return SkillTables[n];
+            var t = new DieFace[6];
+            for (int i = 0; i < 6; i++) t[i] = i < n ? DieFace.Claw : DieFace.Blank;
+            return SkillTables[n] = t;
+        }
 
         /// <summary>Tira 'count' dados. Devuelve el índice de cara (0..5) de cada uno.</summary>
         public static int[] Roll(int count, Random rng)
@@ -45,8 +59,8 @@ namespace Underveil.CoopBoard.Combat
             return n;
         }
 
-        /// <summary>Atacar, magia y habilidad: las espadas hacen daño y los escudos las paran.</summary>
-        public static bool IsStrike(CombatAction a) => a == CombatAction.Attack || a == CombatAction.Magic || a == CombatAction.Skill;
+        /// <summary>Atacar y magia: las espadas hacen daño y los escudos las paran.</summary>
+        public static bool IsStrike(CombatAction a) => a == CombatAction.Attack || a == CombatAction.Magic;
 
         /// <summary>Huida con éxito si salen más "corriendo" que "tropezando".</summary>
         public static bool FleeSucceeds(int[] faces) =>
@@ -95,6 +109,20 @@ namespace Underveil.CoopBoard.Combat
             code -= 1;
             if (code / Span / 16 % 8 != (int)CombatAction.Item) return false;
             itemIndex = code % Span;
+            return true;
+        }
+
+        /// <summary>Usar la habilidad 'skillIndex' de RaceSkills.All con la cara que ha salido en su dado.</summary>
+        public static int EncodeSkill(int skillIndex, int face, bool evolve = false) => Pack(CombatAction.Skill, 1, skillIndex * 6 + face, evolve);
+
+        /// <summary>Si el código es una habilidad, su índice en RaceSkills.All (la cara la da TryDecode).</summary>
+        public static bool TryDecodeSkill(int code, out int skillIndex)
+        {
+            skillIndex = -1;
+            if (code <= 0) return false;
+            code -= 1;
+            if (code / Span / 16 % 8 != (int)CombatAction.Skill) return false;
+            skillIndex = code % Span / 6;
             return true;
         }
 

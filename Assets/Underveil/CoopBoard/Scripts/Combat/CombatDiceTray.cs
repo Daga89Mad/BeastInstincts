@@ -101,10 +101,10 @@ namespace Underveil.CoopBoard.Combat
         public void Hide() => gameObject.SetActive(false);
 
         /// <summary>Muestra los dados de una acción ya asentados (sin animación).</summary>
-        public void Show(CombatAction action, int[] faces)
+        public void Show(CombatAction action, int[] faces, RaceSkill skill = null)
         {
             gameObject.SetActive(true);
-            Ensure(action, faces.Length);
+            Ensure(action, faces.Length, skill);
             for (int i = 0; i < _dice.Count; i++)
             {
                 _dice[i].localRotation = RestRotation(faces[i]);
@@ -115,11 +115,11 @@ namespace Underveil.CoopBoard.Combat
         }
 
         /// <summary>Lanza los dados y los asienta en 'faces'. Llama a onDone al terminar.</summary>
-        public void Roll(CombatAction action, int[] faces, Action onDone = null)
+        public void Roll(CombatAction action, int[] faces, Action onDone = null, RaceSkill skill = null)
         {
             gameObject.SetActive(true);
             StopAllCoroutines();
-            Ensure(action, faces.Length);
+            Ensure(action, faces.Length, skill);
             for (int i = 0; i < _dice.Count; i++) Dim(i, false);
             StartCoroutine(RollRoutine(faces, onDone));
         }
@@ -206,9 +206,9 @@ namespace Underveil.CoopBoard.Combat
 
         // ───────────── Construcción ─────────────
 
-        private void Ensure(CombatAction action, int n)
+        private void Ensure(CombatAction action, int n, RaceSkill skill)
         {
-            var table = CombatDice.FacesFor(action);
+            var table = skill != null ? CombatDice.FacesFor(skill) : CombatDice.FacesFor(action);
             var style = DiceStyleArt.StyleOf(action);
             if (_builtTable == table && _style == style && _dice.Count == n) return;
             StopAllCoroutines();
