@@ -1,7 +1,7 @@
 // Assets/Scripts/Personajes/FichaCombate.cs
 //
-// Lo que un personaje lleva al combate: vida, daño por espada y cuántos dados
-// lanza de cada tipo. Cada personaje tiene dos fichas, la de su forma base y la
+// Lo que un personaje lleva al combate: vida, daño por espada, mutágeno y cuántos
+// dados lanza de cada tipo. Cada personaje tiene dos fichas, la de su forma base y la
 // de su evolución, con los valores ya escritos (la evolución no se calcula al
 // jugar). Se ajustan en la escena de administrador (colección characters).
 //
@@ -18,9 +18,15 @@ namespace BeastInstincts.Personajes
         /// Tope de dados por tirada (lo que cabe en la bandeja y en la codificación de CombatDice).
         public const int MaxDados = 8;
 
+        /// Cómo se llama el recurso en los textos del juego.
+        public const string NombreMutageno = "Mutágeno";
+        public const int MutagenoBase = 100, MutagenoEvolucion = 200;
+
         public int vida;
         /// Vida que quita cada espada que no para un escudo.
         public int danoEspada;
+        /// Máximo del recurso que gastan la magia y la habilidad (costes en CombatRules).
+        public int mutageno;
         public int dadosAtaque, dadosDefensa, dadosMagia, dadosHabilidad;
 
         /// False en datos guardados antes de que existiera la ficha.
@@ -28,11 +34,11 @@ namespace BeastInstincts.Personajes
 
         /// Ficha de un personaje sin datos propios, en su nivel más bajo.
         public static FichaCombate Base() => new FichaCombate
-        { vida = 300, danoEspada = 20, dadosAtaque = 2, dadosDefensa = 2, dadosMagia = 2, dadosHabilidad = 2 };
+        { vida = 300, danoEspada = 20, mutageno = MutagenoBase, dadosAtaque = 2, dadosDefensa = 2, dadosMagia = 2, dadosHabilidad = 2 };
 
-        /// Lo mismo, evolucionado: el doble de vida y daño, y un dado más de cada tipo.
+        /// Lo mismo, evolucionado: el doble de vida, daño y mutágeno, y un dado más de cada tipo.
         public static FichaCombate Evolucion() => new FichaCombate
-        { vida = 600, danoEspada = 40, dadosAtaque = 3, dadosDefensa = 3, dadosMagia = 3, dadosHabilidad = 3 };
+        { vida = 600, danoEspada = 40, mutageno = MutagenoEvolucion, dadosAtaque = 3, dadosDefensa = 3, dadosMagia = 3, dadosHabilidad = 3 };
 
         public FichaCombate Copia() => (FichaCombate)MemberwiseClone();
 
@@ -54,6 +60,7 @@ namespace BeastInstincts.Personajes
         {
             { "vida", vida },
             { "danoEspada", danoEspada },
+            { "mutageno", mutageno },
             { "dadosAtaque", dadosAtaque },
             { "dadosDefensa", dadosDefensa },
             { "dadosMagia", dadosMagia },
@@ -68,6 +75,7 @@ namespace BeastInstincts.Personajes
             {
                 vida = (int)Datos.Entero(d, "vida"),
                 danoEspada = (int)Datos.Entero(d, "danoEspada"),
+                mutageno = (int)Datos.Entero(d, "mutageno", MutagenoBase),   // las salas de antes no lo traen
                 dadosAtaque = (int)Datos.Entero(d, "dadosAtaque"),
                 dadosDefensa = (int)Datos.Entero(d, "dadosDefensa"),
                 dadosMagia = (int)Datos.Entero(d, "dadosMagia"),

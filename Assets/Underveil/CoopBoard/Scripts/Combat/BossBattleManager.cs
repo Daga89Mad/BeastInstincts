@@ -21,7 +21,8 @@ namespace Underveil.CoopBoard.Combat
     ///
     /// Cada ronda:
     ///  1. Cada jugador elige, para cada uno de sus personajes en pie, Atacar (sus dados de ataque), Defender (sus
-    ///     dados de defensa), Huir (3 dados de huida), usar un objeto o rescatar a un caído. Con la barra de energía
+    ///     dados de defensa), Huir (3 dados de huida), usar un objeto o rescatar a un caído. La magia y la habilidad
+    ///     pegan más fuerte y gastan mutágeno (CombatRules). Con la barra de energía
     ///     llena puede además evolucionar, y sigue así hasta el final del combate.
     ///  2. Las acciones y dados se envían juntos por la partida (tiradas, ver CombatDice.Encode).
     ///  3. Cuando todos los luchadores activos han enviado, cada cliente resuelve la ronda con la misma
@@ -93,6 +94,7 @@ namespace Underveil.CoopBoard.Combat
         private int _bossAttackDice = 3, _bossDefenseDice = 3;
         private readonly HashSet<string> _evolving = new HashSet<string>();            // evolucionan esta ronda (aún sin enviar)
         private readonly Dictionary<string, int> _shownEnergy = new Dictionary<string, int>();   // la que se ve mientras se reproduce la ronda
+        private readonly Dictionary<string, int> _shownMutagen = new Dictionary<string, int>();  // igual
         /// <summary>Cómo se nombra al enemigo en los textos: "el jefe" o el nombre de la emboscada.</summary>
         private string Foe => IsAmbush ? bossName : "el jefe";
         private string FoeUpper => Foe.ToUpper();
@@ -354,6 +356,7 @@ namespace Underveil.CoopBoard.Combat
                 if (!_fighters.TryGetValue(fs.id, out var f) || IsMine(f)) continue;
                 f.fled = fs.fled;
                 f.energy = fs.energy;
+                f.mutagen = fs.mutagen;
                 f.evolved = fs.evolved;
                 f.maxHp = f.Stats.vida;
                 f.hp = fs.hp;
@@ -407,6 +410,7 @@ namespace Underveil.CoopBoard.Combat
                     id = id, name = isLocal || team.Count == 1 ? c.DisplayName : $"{c.DisplayName} ({p.name})",
                     baseStats = BoardTeam.StatsOf(look, false), evolvedStats = BoardTeam.StatsOf(look, true),
                 };
+                f.mutagen = f.baseStats.mutageno;
                 f.maxHp = f.baseStats.vida;
                 f.hp = TeamHealth.Of(p.hps, i, f.maxHp);   // quien cayó en otro combate y no ha sido rescatado entra tumbado
                 _fighters[id] = f;
@@ -423,21 +427,24 @@ namespace Underveil.CoopBoard.Combat
         private void RefreshCards()
         {
             foreach (var f in _fighters.Values.OrderBy(f => _slots[f.id]))
-                ShowFighter(f, f.hp, f.fled, f.energy);
+                ShowFighter(f, f.hp, f.fled, f.energy, f.mutagen);
         }
 
         /// <summary>
-        /// Vida y energía de un personaje en su tarjeta y sobre su cabeza. Mientras se reproduce la ronda se pasan las de
-        /// cada paso, porque Fighter ya tiene las del final. Sin 'energy' se deja la que se veía.
+        /// Vida, mutágeno y energía de un personaje en su tarjeta y sobre su cabeza. Mientras se reproduce la ronda se pasan las de
+        /// cada paso, porque Fighter ya tiene las del final. Sin 'energy' o 'mutagen' se deja lo que se veía.
         /// </summary>
-        private void ShowFighter(Fighter f, int hp, bool fled, int energy = -1)
+        private void ShowFighter(Fighter f, int hp, bool fled, int energy = -1, int mutagen = -1)
         {
             if (energy >= 0) _shownEnergy[f.id] = energy;
             else if (!_shownEnergy.TryGetValue(f.id, out energy)) energy = 0;
+            int maxMutagen = f.Stats.mutageno;
+            if (mutagen >= 0) _shownMutagen[f.id] = mutagen;
+            else if (!_shownMutagen.TryGetValue(f.id, out mutagen)) mutagen = maxMutagen;
             float k = f.evolved ? 1f : (float)energy / CombatRules.EnergyToEvolve;
-            ui.SetFighter(f.id, f.name, hp, f.maxHp, IsMine(f), fled, k, f.evolved);
+            ui.SetFighter(f.id, f.name, hp, f.maxHp, IsMine(f), fled, k, f.evolved, mutagen, maxMutagen);
             var c = CharacterOf(f.id);
-            if (c != null) c.SetBars(hp, f.maxHp, k);
+            if (c != null) c.SetBars(hp, f.maxHp, k, maxMutagen > 0 ? (float)mutagen / maxMutagen : 0f);
         }
 
         /// <summary>Decide qué toca: reproducir una ronda, elegir acción o esperar.</summary>
@@ -498,12 +505,14 @@ namespace Underveil.CoopBoard.Combat
             ui.HighlightFighter(f.id);
             string n = _toChoose.Count > 1 ? $" ({_chosen.Count + 1}/{_toChoose.Count})" : "";
             ui.SetStatus($"¡Tu turno! Elige una acción para {f.name}{n}.");
-            ui.SetMenuOptions(StatsNow(f), f.CanEvolve && !_evolving.Contains(f.id), CanRescue);
+            ui.SetMenuOptions(StatsNow(f), f.CanEvolve && !_evolving.Contains(f.id), CanRescue, MutagenNow(f));
             ui.ShowMenu(true);
         }
 
         /// <summary>Ficha con la que tira esta ronda: la evolucionada si acaba de pulsar Evolucionar.</summary>
         private FichaCombate StatsNow(Fighter f) => _evolving.Contains(f.id) ? f.evolvedStats : f.Stats;
+
+        private int MutagenNow(Fighter f) => _evolving.Contains(f.id) ? f.MutagenEvolved : f.mutagen;
 
         /// <summary>¿Queda algún caído al que no vaya a rescatar ya otro de mis personajes?</summary>
         private bool CanRescue
@@ -518,7 +527,6 @@ namespace Underveil.CoopBoard.Combat
         private void Choose(CombatAction action)
         {
             if (!_choosing || _playing || _chosen.Count >= _toChoose.Count) return;
-            if (action == CombatAction.Skill) return;   // aún no disponible
             if (action == CombatAction.Item) { ui.ShowItems(CombatItems()); return; }
 
             var f = _fighters[_toChoose[_chosen.Count]];
@@ -531,6 +539,7 @@ namespace Underveil.CoopBoard.Combat
                 return;
             }
             if (action == CombatAction.Rescue && !CanRescue) return;
+            if (MutagenNow(f) < CombatRules.MutagenCost(action)) return;
             ui.ShowMenu(false);
             bool evolve = _evolving.Contains(f.id);
             if (action == CombatAction.Rescue)
@@ -542,7 +551,8 @@ namespace Underveil.CoopBoard.Combat
             }
 
             var stats = StatsNow(f);
-            int dice = action == CombatAction.Attack ? stats.dadosAtaque : action == CombatAction.Defend ? stats.dadosDefensa : CombatDice.FleeDiceCount;
+            int dice = action == CombatAction.Attack ? stats.dadosAtaque : action == CombatAction.Defend ? stats.dadosDefensa
+                     : action == CombatAction.Magic ? stats.dadosMagia : action == CombatAction.Skill ? stats.dadosHabilidad : CombatDice.FleeDiceCount;
             var faces = CombatDice.Roll(dice, new System.Random(Guid.NewGuid().GetHashCode()));
             int round = Round;
             _chosen[f.id] = CombatDice.Encode(action, faces, evolve);
@@ -782,11 +792,12 @@ namespace Underveil.CoopBoard.Combat
                 f.hp = f.HpAfterCombat;
                 f.evolved = false;
                 f.energy = 0;
+                f.mutagen = f.baseStats.mutageno;
                 f.maxHp = f.baseStats.vida;
                 hps[i] = f.hp <= 0 ? 0 : CombatRules.HealSurvivors || f.hp >= f.maxHp ? TeamHealth.Full : f.hp;
                 if (f.fled || !_mine[i].Evolved) continue;
                 _mine[i].SetEvolved(false);
-                ShowFighter(f, f.hp, false, 0);
+                ShowFighter(f, f.hp, false, 0, f.mutagen);
             }
             if (!(_service is ICoopTeamMatchService ts)) yield break;
             // Se espera un poco a que se guarde: el siguiente combate empieza con esta vida
@@ -809,7 +820,7 @@ namespace Underveil.CoopBoard.Combat
                 ui.Float(c.transform.position + Vector3.up * 2.4f, "¡EVOLUCIÓN!", gold, 64);
             }
             // La vida del final de la ronda ya está en Fighter; aquí se enseña la de este momento
-            ShowFighter(p, ev.playerHpAfter, false, 0);
+            ShowFighter(p, ev.playerHpAfter, false, 0, ev.mutagenAfter);
             var s = p.evolvedStats;
             ui.SetStatus($"{p.name}: {s.dadosAtaque} dados de ataque, {s.dadosDefensa} de defensa y {s.danoEspada} de daño por espada hasta el final del combate.");
             yield return new WaitForSeconds(beat);
@@ -915,7 +926,7 @@ namespace Underveil.CoopBoard.Combat
             yield return new WaitForSeconds(beat);
 
             // Daños
-            bool playerAttacked = p.action == CombatAction.Attack && !ev.playerRollUsed;
+            bool playerAttacked = CombatDice.IsStrike(p.action) && !ev.playerRollUsed;
             if (boss != null)
             {
                 if (ev.damageToBoss > 0)
@@ -957,7 +968,7 @@ namespace Underveil.CoopBoard.Combat
         private void ShowEnergy(Fighter p, BattleEvent ev)
         {
             _shownEnergy.TryGetValue(p.id, out int before);
-            ShowFighter(p, ev.playerHpAfter, false, ev.energyAfter);
+            ShowFighter(p, ev.playerHpAfter, false, ev.energyAfter, ev.mutagenAfter);
             var c = CharacterOf(p.id);
             if (c != null && ev.playerHpAfter > 0 && before < CombatRules.EnergyToEvolve && ev.energyAfter >= CombatRules.EnergyToEvolve)
                 ui.Float(c.transform.position + Vector3.up * 2.7f, "¡ENERGÍA LLENA!", new Color(1f, 0.8f, 0.25f), 46);
@@ -1038,7 +1049,7 @@ namespace Underveil.CoopBoard.Combat
         {
             ui.HighlightFighter(p.id);
             ui.Banner($"{p.name.ToUpper()} ATACA SIN OPOSICIÓN", new Color(1f, 0.85f, 0.3f), 0.9f);
-            ui.SetPlayerTrayLabel($"{p.name} · ATACAR");
+            ui.SetPlayerTrayLabel($"{p.name} · {ActionName(p.action)}");
             playerTray.Show(p.action, p.faces);
             HighlightFace(playerTray, p.faces, p.action, DieFace.Sword);
             var c = CharacterOf(p.id);
@@ -1063,7 +1074,7 @@ namespace Underveil.CoopBoard.Combat
             var pTable = CombatDice.FacesFor(p.action);
             var bTable = CombatDice.CombatFaces;
 
-            bool pAtk = p.action == CombatAction.Attack && !ev.playerRollUsed;
+            bool pAtk = CombatDice.IsStrike(p.action) && !ev.playerRollUsed;
             bool pDef = p.action == CombatAction.Defend;
             bool bAtk = ev.bossAction == CombatAction.Attack;
             bool bDef = !bAtk;
@@ -1215,7 +1226,7 @@ namespace Underveil.CoopBoard.Combat
 
         private static string ActionName(CombatAction a) =>
             a == CombatAction.Attack ? "ATACA" : a == CombatAction.Defend ? "DEFIENDE" : a == CombatAction.Flee ? "HUYE"
-            : a == CombatAction.Item ? "OBJETO" : a == CombatAction.Rescue ? "RESCATA" : "HABILIDAD";
+            : a == CombatAction.Item ? "OBJETO" : a == CombatAction.Rescue ? "RESCATA" : a == CombatAction.Magic ? "MAGIA" : "HABILIDAD";
 
         private static string Summary(CombatAction a, int[] faces)
         {

@@ -120,7 +120,7 @@ partida: {
   "jefe-<escena>": {
     <uid>: { activo, desdeRonda, luchadores: [0, 2], escena, pos, tiradas: [acción y dados de cada personaje],
              lastEndedRound, ... },
-    _estado: "{round, bossHp, fighters: [{id, hp, fled, energy, evolved}]}"   // tras la última ronda resuelta
+    _estado: "{round, bossHp, fighters: [{id, hp, fled, energy, mutagen, evolved}]}"   // tras la última ronda resuelta
   }
 }
 salasDescubiertas: ["CoopDungeon3D", ...]   // salas del mapa que ha visto cualquiera de los dos
@@ -172,19 +172,23 @@ porcentaje de la vida máxima (`TrapRules`). Con 0 PV el personaje cae al suelo,
 
 - **Dados.** Cada personaje tiene dados de ataque, defensa, magia y habilidad (`FichaCombate`): 2 de cada
   en el nivel 1 y uno más por nivel (`PersonajeJugador.nivel`; todavía nada lo sube). Atacar lanza los de ataque y
-  Defender los de defensa. Magia y habilidad se guardan, pero aún no tienen acción. Tope: 8 dados.
+  Defender los de defensa. Magia y Habilidad lanzan los suyos y gastan mutágeno. Tope: 8 dados.
+- **Mutágeno.** Cada personaje tiene un máximo (`FichaCombate.mutageno`: 100, y 200 evolucionado) y empieza lleno cada combate.
+  Recupera 5 por ronda. El equipo puede subir el máximo (`BonusEquipo.mutageno`).
+- **Magia y Habilidad.** Son ataques: las espadas hacen daño y los escudos las paran igual que al atacar. Cada espada quita más
+  (Magia ×1,5 y Habilidad ×2) a cambio de mutágeno (30 y 50). Sin bastante, el botón sale apagado. Se ajusta en `CombatRules`.
 - **Enemigos.** Jefes de planta 3 dados y 30 de daño por espada; jefe final 5 dados y 25 (`DungeonWorld.Bosses`), criaturas y drones 2 (`DungeonCatalog`).
 - **Energía.** Cada dado con espada del enemigo que ataca a un personaje le suma 1, aunque la pare con escudos. Las
   espadas que saca él al atacar no suman. Con 12 (`CombatRules.EnergyToEvolve`) sale el botón Evolucionar.
 - **Evolución.** No gasta la acción y dura hasta el final del combate. Usa la ficha del registro evolucionado: un dado
   más de cada tipo y el doble de vida, daño por espada y atributos, escrito como valor fijo. La vida que le quedaba
   conserva la proporción. Los cinco atributos (fuerza, defensa...) aún no intervienen en el combate.
-- **Equipamiento.** Cada pieza puede sumar vida, daño por espada o dados a la ficha, en la forma base y en la evolución
+- **Equipamiento.** Cada pieza puede sumar vida, daño por espada, mutágeno o dados a la ficha, en la forma base y en la evolución
   (`BonusEquipo`; el bonus se calcula al leer la ficha y no se guarda). De momento solo suman los trajes: Conejo Mecha
   +20 vida, Túnica Rúnica +1 dado de magia, Centinela +4 daño, Steampunk +1 dado de habilidad, Nómada +10 vida y +1 daño,
   Ninja +1 daño y +1 dado de habilidad. El mismo traje tiene un id por raza, pero el mismo nombre y bonus.
 - **Dónde se ajusta.** En la escena de administrador (colección `characters`). Al abrirla, los registros que no
-  tenían dados se completan y sus evoluciones pasan a valer el doble que su forma base. Las fichas se copian en la sala
+  tenían dados o mutágeno se completan y sus evoluciones pasan a valer el doble que su forma base. Las fichas se copian en la sala
   al pulsar EMPEZAR. Si no se puede leer la colección se usan los valores de `CharacterSeedData`, así que las reglas de
   Firestore tienen que dejar leer `characters` a los jugadores (abajo).
 - **Caídos.** Con 0 PV el personaje queda en el suelo, también al volver al tablero, y se salta su turno. En combate lo

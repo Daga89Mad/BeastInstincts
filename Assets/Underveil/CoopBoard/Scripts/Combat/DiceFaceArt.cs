@@ -47,6 +47,19 @@ namespace Underveil.CoopBoard.Combat
             return Sprite.Create(t, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), 100f);
         }
 
+        /// <summary>Destello de cuatro puntas (icono de magia).</summary>
+        public static Sprite SparkSprite(Color c)
+        {
+            var t = Get("icon_spark", () =>
+            {
+                var px = New(new Color(0, 0, 0, 0));
+                Poly(px, c, new Vector2(64, 120), new Vector2(52, 76), new Vector2(8, 64), new Vector2(52, 52),
+                     new Vector2(64, 8), new Vector2(76, 52), new Vector2(120, 64), new Vector2(76, 76));
+                return px;
+            });
+            return Sprite.Create(t, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
         /// <summary>Rayo (icono de habilidad).</summary>
         public static Sprite BoltSprite(Color c)
         {

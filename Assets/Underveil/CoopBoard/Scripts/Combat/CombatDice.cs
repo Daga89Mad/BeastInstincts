@@ -4,9 +4,9 @@ namespace Underveil.CoopBoard.Combat
 {
     /// <summary>
     /// Item: usar un consumible de la bolsa (ChestLoot.Items). Rescue: levantar a un compañero caído. Los dos gastan la
-    /// acción de la ronda. Evolve no gasta la acción: es solo el botón del menú, y viaja junto a la acción elegida.
+    /// acción de la ronda. Magic y Skill son ataques más fuertes que gastan mutágeno (CombatRules). Evolve no gasta la acción: es solo el botón del menú, y viaja junto a la acción elegida.
     /// </summary>
-    public enum CombatAction { Attack = 0, Defend = 1, Flee = 2, Skill = 3, Item = 4, Rescue = 5, Evolve = 6 }
+    public enum CombatAction { Attack = 0, Defend = 1, Flee = 2, Skill = 3, Item = 4, Rescue = 5, Evolve = 6, Magic = 7 }
 
     /// <summary>Caras que pueden salir en los dados de combate y de huida.</summary>
     public enum DieFace { Sword, Shield, Blank, Run, Stumble }
@@ -45,6 +45,9 @@ namespace Underveil.CoopBoard.Combat
             return n;
         }
 
+        /// <summary>Atacar, magia y habilidad: las espadas hacen daño y los escudos las paran.</summary>
+        public static bool IsStrike(CombatAction a) => a == CombatAction.Attack || a == CombatAction.Magic || a == CombatAction.Skill;
+
         /// <summary>Huida con éxito si salen más "corriendo" que "tropezando".</summary>
         public static bool FleeSucceeds(int[] faces) =>
             Count(CombatAction.Flee, faces, DieFace.Run) > Count(CombatAction.Flee, faces, DieFace.Stumble);
@@ -71,7 +74,7 @@ namespace Underveil.CoopBoard.Combat
             if (code <= 0) return false;
             code -= 1;
             int head = code / Span, dice = head % 16, act = head / 16 % 8;
-            if (act > (int)CombatAction.Rescue || dice > MaxDice) return false;
+            if (act == (int)CombatAction.Evolve || dice > MaxDice) return false;
             a = (CombatAction)act;
             int rest = code % Span;
             faces = new int[dice];

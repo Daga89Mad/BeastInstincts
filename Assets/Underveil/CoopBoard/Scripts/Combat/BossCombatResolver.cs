@@ -24,9 +24,15 @@ namespace Underveil.CoopBoard.Combat
         public int energy;
         public bool CanEvolve => Alive && !evolved && energy >= CombatRules.EnergyToEvolve;
 
-        /// <summary>Hasta el final del combate. Conserva la proporción de vida que le quedaba.</summary>
+        /// <summary>Lo que le queda para magia y habilidad, hasta Stats.mutageno.</summary>
+        public int mutagen = FichaCombate.MutagenoBase;
+        /// <summary>El que tendría si evoluciona ahora: conserva la proporción.</summary>
+        public int MutagenEvolved => (int)((long)mutagen * evolvedStats.mutageno / Math.Max(1, baseStats.mutageno));
+
+        /// <summary>Hasta el final del combate. Conserva la proporción de vida y de mutágeno que le quedaba.</summary>
         public void Evolve()
         {
+            mutagen = MutagenEvolved;
             evolved = true;
             energy = 0;
             int before = Math.Max(1, maxHp);
@@ -76,6 +82,7 @@ namespace Underveil.CoopBoard.Combat
         public int bossHpAfter;
         public int playerHpAfter;
         public int energyAfter;               // Duel / Strike: energía del jugador tras cargar
+        public int mutagenAfter;              // Evolve / Duel / Strike: mutágeno que le queda
     }
 
     public class BossRoundResult
@@ -100,6 +107,8 @@ namespace Underveil.CoopBoard.Combat
     ///  3. En cada movimiento el jefe elige al azar Atacar o Defender y tira sus dados de ataque o de defensa.
     ///     · Jugador ataca / jefe defiende: cada escudo del jefe anula una espada; cada espada restante quita el daño por espada del personaje.
     ///     · Jefe ataca / jugador defiende: cada escudo del jugador anula una espada; cada espada restante le quita el daño por espada del jefe.
+    ///     · Magia y habilidad son ataques: las espadas se paran igual, pero cada una quita más (CombatRules.DamagePercent) y
+    ///       gastan mutágeno. Quien no tiene bastante no ataca. Al acabar la ronda se recupera CombatRules.MutagenPerRound.
     ///     · Ambos atacan: cuentan todas las espadas de los dos.
     ///     · Ambos defienden: nada.
     ///     · Jugador que huyó sin éxito: no se defiende (el ataque del jefe entra entero).
@@ -132,7 +141,7 @@ namespace Underveil.CoopBoard.Combat
             foreach (var f in fighters.Where(f => f.evolve && f.CanEvolve))
             {
                 f.Evolve();
-                res.events.Add(new BattleEvent { kind = BattleEventKind.Evolve, playerId = f.id, bossHpAfter = res.bossHp, playerHpAfter = f.hp });
+                res.events.Add(new BattleEvent { kind = BattleEventKind.Evolve, playerId = f.id, bossHpAfter = res.bossHp, playerHpAfter = f.hp, mutagenAfter = f.mutagen });
             }
 
             // 0. Objetos
@@ -195,6 +204,8 @@ namespace Underveil.CoopBoard.Combat
 
             var targets = fighters.Where(f => f.Alive).ToList();
             var attacked = new HashSet<string>();   // jugadores cuyo ataque ya se ha aplicado
+            foreach (var f in targets)
+                if (!Spend(f)) attacked.Add(f.id);   // sin mutágeno para la acción elegida: la pierde
 
             if (stunned && targets.Count > 0)
                 res.events.Add(new BattleEvent { kind = BattleEventKind.Stunned, bossHpAfter = res.bossHp });
@@ -241,15 +252,15 @@ namespace Underveil.CoopBoard.Combat
                     int bSw = CombatDice.Count(CombatAction.Attack, ev.bossFaces, DieFace.Sword);
                     int bSh = CombatDice.Count(CombatAction.Attack, ev.bossFaces, DieFace.Shield);
 
-                    bool playerAttacks = p.action == CombatAction.Attack && !attacked.Contains(p.id);
-                    ev.playerRollUsed = p.action == CombatAction.Attack && attacked.Contains(p.id);
+                    bool playerAttacks = CombatDice.IsStrike(p.action) && !attacked.Contains(p.id);
+                    ev.playerRollUsed = CombatDice.IsStrike(p.action) && attacked.Contains(p.id);
                     int pSw = playerAttacks ? CombatDice.Count(p.action, p.faces, DieFace.Sword) + p.bonusSwords : 0;
                     int pSh = p.action == CombatAction.Defend ? CombatDice.Count(p.action, p.faces, DieFace.Shield) + p.bonusShields : 0;
 
                     if (playerAttacks)
                     {
                         attacked.Add(p.id);
-                        int perSword = p.Stats.danoEspada + p.bonusDamage;
+                        int perSword = PerSword(p);
                         ev.damageToBoss = ev.bossAction == CombatAction.Defend
                             ? Math.Max(0, pSw - bSh) * perSword
                             : pSw * perSword;
@@ -260,6 +271,7 @@ namespace Underveil.CoopBoard.Combat
                         Charge(p, bSw);
                     }
                     ev.energyAfter = p.energy;
+                    ev.mutagenAfter = p.mutagen;
 
                     res.bossHp = Math.Max(0, res.bossHp - ev.damageToBoss);
                     p.hp = Math.Max(0, p.hp - ev.damageToPlayer);
@@ -273,13 +285,27 @@ namespace Underveil.CoopBoard.Combat
             foreach (var f in fighters)
             {
                 if (res.bossHp <= 0) break;
-                if (f.hp <= 0 || f.fled || f.action != CombatAction.Attack || attacked.Contains(f.id)) continue;
-                int dmg = (CombatDice.Count(f.action, f.faces, DieFace.Sword) + f.bonusSwords) * (f.Stats.danoEspada + f.bonusDamage);
+                if (f.hp <= 0 || f.fled || !CombatDice.IsStrike(f.action) || attacked.Contains(f.id)) continue;
+                int dmg = (CombatDice.Count(f.action, f.faces, DieFace.Sword) + f.bonusSwords) * PerSword(f);
                 res.bossHp = Math.Max(0, res.bossHp - dmg);
-                res.events.Add(new BattleEvent { kind = BattleEventKind.Strike, playerId = f.id, damageToBoss = dmg, bossHpAfter = res.bossHp, playerHpAfter = f.hp, energyAfter = f.energy });
+                res.events.Add(new BattleEvent { kind = BattleEventKind.Strike, playerId = f.id, damageToBoss = dmg, bossHpAfter = res.bossHp, playerHpAfter = f.hp, energyAfter = f.energy, mutagenAfter = f.mutagen });
             }
 
+            foreach (var f in fighters)
+                if (f.Alive) f.mutagen = Math.Min(f.Stats.mutageno, f.mutagen + CombatRules.MutagenPerRound);
             return res;
+        }
+
+        /// <summary>Lo que quita cada espada con la acción elegida.</summary>
+        private static int PerSword(Fighter f) => (f.Stats.danoEspada + f.bonusDamage) * CombatRules.DamagePercent(f.action) / 100;
+
+        /// <summary>Gasta el mutágeno de la acción elegida. False si no tiene bastante.</summary>
+        private static bool Spend(Fighter f)
+        {
+            int cost = CombatRules.MutagenCost(f.action);
+            if (f.mutagen < cost) return false;
+            f.mutagen -= cost;
+            return true;
         }
 
         private static void Charge(Fighter f, int swords)
