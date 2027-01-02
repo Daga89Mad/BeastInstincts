@@ -177,6 +177,7 @@ porcentaje de la vida máxima (`TrapRules`). Con 0 PV el personaje cae al suelo,
   Recupera 5 por ronda. El equipo puede subir el máximo (`BonusEquipo.mutageno`).
 - **Magia y Habilidad.** Son ataques: las espadas hacen daño y los escudos las paran igual que al atacar. Cada espada quita más
   (Magia ×1,5 y Habilidad ×2) a cambio de mutágeno (30 y 50). Sin bastante, el botón sale apagado. Se ajusta en `CombatRules`.
+  Sus dados tienen otro aspecto (`DiceStyleArt`): cristal morado con runas y piedra con zarpazos verdes, con halo y chispas.
 - **Enemigos.** Jefes de planta 3 dados y 30 de daño por espada; jefe final 5 dados y 25 (`DungeonWorld.Bosses`), criaturas y drones 2 (`DungeonCatalog`).
 - **Energía.** Cada dado con espada del enemigo que ataca a un personaje le suma 1, aunque la pare con escudos. Las
   espadas que saca él al atacar no suman. Con 12 (`CombatRules.EnergyToEvolve`) sale el botón Evolucionar.

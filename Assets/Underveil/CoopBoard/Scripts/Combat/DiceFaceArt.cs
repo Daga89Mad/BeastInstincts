@@ -33,6 +33,17 @@ namespace Underveil.CoopBoard.Combat
             return px;
         });
 
+        /// <summary>Cara con el aspecto de la magia o de la habilidad (DiceStyleArt).</summary>
+        public static Texture2D Face(DieFace f, DieStyle style) => style == DieStyle.Normal ? Face(f)
+            : Get($"face_{style}_{f}", () => DiceStyleArt.Face(style, f), DiceStyleArt.Size);
+
+        /// <summary>Mancha de luz blanca y redonda.</summary>
+        public static Sprite HaloSprite()
+        {
+            var t = Get("halo", () => DiceStyleArt.Halo(Size));
+            return Sprite.Create(t, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), Size);
+        }
+
         /// <summary>Icono suelto sobre transparente (para botones).</summary>
         public static Texture2D IconTex(DieFace f, Color c) => Get($"icon_{f}_{ColorUtility.ToHtmlStringRGB(c)}", () =>
         {
@@ -115,10 +126,10 @@ namespace Underveil.CoopBoard.Combat
             }
         }
 
-        private static Texture2D Get(string key, System.Func<Color[]> draw)
+        private static Texture2D Get(string key, System.Func<Color[]> draw, int size = Size)
         {
             if (Cache.TryGetValue(key, out var t) && t != null) return t;
-            t = new Texture2D(Size, Size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = key, filterMode = FilterMode.Bilinear };
+            t = new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = key, filterMode = FilterMode.Bilinear };
             t.SetPixels(draw());
             t.Apply(true);
             Cache[key] = t;

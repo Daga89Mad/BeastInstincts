@@ -147,7 +147,7 @@ namespace Underveil.CoopBoard.Combat
             MenuButton("Atacar", "", DiceFaceArt.IconSprite(DieFace.Sword, Color.white), new Color(1f, 0.32f, 0.35f), CombatAction.Attack, true);
             MenuButton("Defender", "", DiceFaceArt.IconSprite(DieFace.Shield, Color.white), neonB, CombatAction.Defend, true);
             MenuButton("Magia", "", DiceFaceArt.SparkSprite(Color.white), MutagenColor, CombatAction.Magic, true);
-            MenuButton("Habilidad", "", DiceFaceArt.BoltSprite(Color.white), new Color(1f, 0.55f, 0.25f), CombatAction.Skill, true);
+            MenuButton("Habilidad", "", DiceFaceArt.BoltSprite(Color.white), new Color(0.6f, 1f, 0.2f), CombatAction.Skill, true);
             MenuButton("Objeto", "Usar algo de la bolsa", DiceFaceArt.BoltSprite(Color.white), new Color(0.75f, 0.5f, 1f), CombatAction.Item, true);
             MenuButton("Rescatar", $"Levanta a un caído ({CombatRules.RescuePercent} % PV)", DiceFaceArt.IconSprite(DieFace.Shield, Color.white), new Color(0.4f, 1f, 0.75f), CombatAction.Rescue, true);
             MenuButton("Huir", "3 dados de huida", DiceFaceArt.IconSprite(DieFace.Run, Color.white), new Color(0.35f, 1f, 0.55f), CombatAction.Flee, true);
