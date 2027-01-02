@@ -33,6 +33,17 @@ namespace Underveil.CoopBoard.Combat
             return px;
         });
 
+        /// <summary>Cara con el aspecto de la magia o de la habilidad (DiceStyleArt).</summary>
+        public static Texture2D Face(DieFace f, DieStyle style) => style == DieStyle.Normal ? Face(f)
+            : Get($"face_{style}_{f}", () => DiceStyleArt.Face(style, f), DiceStyleArt.Size);
+
+        /// <summary>Mancha de luz blanca y redonda.</summary>
+        public static Sprite HaloSprite()
+        {
+            var t = Get("halo", () => DiceStyleArt.Halo(Size));
+            return Sprite.Create(t, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), Size);
+        }
+
         /// <summary>Icono suelto sobre transparente (para botones).</summary>
         public static Texture2D IconTex(DieFace f, Color c) => Get($"icon_{f}_{ColorUtility.ToHtmlStringRGB(c)}", () =>
         {
@@ -44,6 +55,19 @@ namespace Underveil.CoopBoard.Combat
         public static Sprite IconSprite(DieFace f, Color c)
         {
             var t = IconTex(f, c);
+            return Sprite.Create(t, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>Destello de cuatro puntas (icono de magia).</summary>
+        public static Sprite SparkSprite(Color c)
+        {
+            var t = Get("icon_spark", () =>
+            {
+                var px = New(new Color(0, 0, 0, 0));
+                Poly(px, c, new Vector2(64, 120), new Vector2(52, 76), new Vector2(8, 64), new Vector2(52, 52),
+                     new Vector2(64, 8), new Vector2(76, 52), new Vector2(120, 64), new Vector2(76, 76));
+                return px;
+            });
             return Sprite.Create(t, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), 100f);
         }
 
@@ -102,10 +126,10 @@ namespace Underveil.CoopBoard.Combat
             }
         }
 
-        private static Texture2D Get(string key, System.Func<Color[]> draw)
+        private static Texture2D Get(string key, System.Func<Color[]> draw, int size = Size)
         {
             if (Cache.TryGetValue(key, out var t) && t != null) return t;
-            t = new Texture2D(Size, Size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = key, filterMode = FilterMode.Bilinear };
+            t = new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = key, filterMode = FilterMode.Bilinear };
             t.SetPixels(draw());
             t.Apply(true);
             Cache[key] = t;

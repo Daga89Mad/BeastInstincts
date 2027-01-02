@@ -9,7 +9,8 @@ namespace Underveil.CoopBoard.Combat
     /// <summary>
     /// Fila de dados 3D de combate/huida colgada de la cámara (en una posición fija de la pantalla).
     /// Cada dado tiene 6 caras con iconos (DiceFaceArt). Roll() los hace girar y botar y los asienta
-    /// mostrando las caras indicadas; Dim() apaga dados (p. ej. espadas anuladas por escudos).
+    /// mostrando las caras indicadas. Los de magia y habilidad tienen su propio aspecto (DiceStyleArt), con un halo y
+    /// chispas alrededor. Dim() apaga dados (p. ej. espadas anuladas por escudos).
     /// </summary>
     public class CombatDiceTray : MonoBehaviour
     {
@@ -30,8 +31,21 @@ namespace Underveil.CoopBoard.Combat
         private readonly List<Transform> _dice = new List<Transform>();
         private readonly List<Renderer[]> _faces = new List<Renderer[]>();
         private DieFace[] _builtTable;
-        private static readonly Dictionary<DieFace, Material> Mats = new Dictionary<DieFace, Material>();
-        private static Material _bodyMat;
+        private DieStyle _style;
+        private static readonly Dictionary<(DieFace, DieStyle), Material> Mats = new Dictionary<(DieFace, DieStyle), Material>();
+        private static readonly Dictionary<DieStyle, Material> BodyMats = new Dictionary<DieStyle, Material>();
+
+        /// <summary>Halo y chispas de un dado de magia o habilidad. Cuelgan de la bandeja para no girar con él.</summary>
+        private class Aura
+        {
+            public Transform root;
+            public SpriteRenderer halo;
+            public SpriteRenderer[] sparks;
+            public bool dim;
+        }
+        private const int SparksPerDie = 4;
+        private readonly List<Aura> _auras = new List<Aura>();
+        private static Sprite _haloSprite, _sparkSprite;
         private MaterialPropertyBlock _mpb;
 
         private void Awake()
@@ -45,15 +59,52 @@ namespace Underveil.CoopBoard.Combat
         {
             var p = cam.ViewportToWorldPoint(new Vector3(viewport.x, viewport.y, BoardCameraRig.HudDistance(cam, distance)));
             transform.SetPositionAndRotation(p, cam.transform.rotation);
+            for (int i = 0; i < _auras.Count; i++) AnimateAura(i);
+        }
+
+        /// <summary>El halo late; las chispas de la magia giran alrededor del dado y las de la habilidad suben como brasas.</summary>
+        private void AnimateAura(int i)
+        {
+            var a = _auras[i];
+            var color = DiceStyleArt.Glow(_style);
+            float time = Time.time + i * 1.7f, power = a.dim ? 0.15f : 1f;
+            a.root.localPosition = _dice[i].localPosition;
+            color.a = (0.5f + Mathf.Sin(time * 3f) * 0.12f) * power;
+            a.halo.color = color;
+            a.halo.transform.localScale = Vector3.one * dieSize * (2.3f + Mathf.Sin(time * 3f) * 0.12f);
+
+            for (int s = 0; s < a.sparks.Length; s++)
+            {
+                float phase = (float)s / a.sparks.Length, k;
+                Vector3 pos;
+                if (_style == DieStyle.Magic)
+                {
+                    float ang = (time * 0.22f + phase) * Mathf.PI * 2f;
+                    pos = new Vector3(Mathf.Cos(ang) * 0.95f, Mathf.Sin(ang) * 0.8f, -0.75f);
+                    k = 0.6f + Mathf.Sin(time * 5f + s * 2f) * 0.4f;
+                }
+                else
+                {
+                    float up = Mathf.Repeat(time * 0.55f + phase, 1f);
+                    pos = new Vector3(Mathf.Sin(s * 2.4f + i) * 0.75f + Mathf.Sin(time * 2f + s) * 0.06f, up * 1.7f - 0.75f, -0.75f);
+                    k = Mathf.Sin(up * Mathf.PI);
+                }
+                var t = a.sparks[s].transform;
+                t.localPosition = pos * dieSize;
+                t.localScale = Vector3.one * dieSize * 0.2f * k;
+                var c = Color.Lerp(DiceStyleArt.Glow(_style), Color.white, 0.45f);
+                c.a = k * power;
+                a.sparks[s].color = c;
+            }
         }
 
         public void Hide() => gameObject.SetActive(false);
 
         /// <summary>Muestra los dados de una acción ya asentados (sin animación).</summary>
-        public void Show(CombatAction action, int[] faces)
+        public void Show(CombatAction action, int[] faces, RaceSkill skill = null)
         {
             gameObject.SetActive(true);
-            Ensure(action, faces.Length);
+            Ensure(action, faces.Length, skill);
             for (int i = 0; i < _dice.Count; i++)
             {
                 _dice[i].localRotation = RestRotation(faces[i]);
@@ -64,11 +115,11 @@ namespace Underveil.CoopBoard.Combat
         }
 
         /// <summary>Lanza los dados y los asienta en 'faces'. Llama a onDone al terminar.</summary>
-        public void Roll(CombatAction action, int[] faces, Action onDone = null)
+        public void Roll(CombatAction action, int[] faces, Action onDone = null, RaceSkill skill = null)
         {
             gameObject.SetActive(true);
             StopAllCoroutines();
-            Ensure(action, faces.Length);
+            Ensure(action, faces.Length, skill);
             for (int i = 0; i < _dice.Count; i++) Dim(i, false);
             StartCoroutine(RollRoutine(faces, onDone));
         }
@@ -84,6 +135,7 @@ namespace Underveil.CoopBoard.Combat
                 r.SetPropertyBlock(_mpb);
             }
             _dice[index].localScale = Vector3.one * (dim ? 0.85f : 1f);
+            if (index < _auras.Count) _auras[index].dim = dim;
         }
 
         /// <summary>Pequeño salto de un dado para señalarlo.</summary>
@@ -154,14 +206,17 @@ namespace Underveil.CoopBoard.Combat
 
         // ───────────── Construcción ─────────────
 
-        private void Ensure(CombatAction action, int n)
+        private void Ensure(CombatAction action, int n, RaceSkill skill)
         {
-            var table = CombatDice.FacesFor(action);
-            if (_builtTable == table && _dice.Count == n) return;
+            var table = skill != null ? CombatDice.FacesFor(skill) : CombatDice.FacesFor(action);
+            var style = DiceStyleArt.StyleOf(action);
+            if (_builtTable == table && _style == style && _dice.Count == n) return;
             StopAllCoroutines();
             foreach (var d in _dice) if (d != null) Destroy(d.gameObject);
-            _dice.Clear(); _faces.Clear();
+            foreach (var a in _auras) if (a.root != null) Destroy(a.root.gameObject);
+            _dice.Clear(); _faces.Clear(); _auras.Clear();
             _builtTable = table;
+            _style = style;
 
             for (int i = 0; i < n; i++)
             {
@@ -173,7 +228,7 @@ namespace Underveil.CoopBoard.Combat
                 Strip(body);
                 body.transform.SetParent(die, false);
                 body.transform.localScale = Vector3.one * dieSize * 0.98f;
-                body.GetComponent<Renderer>().sharedMaterial = BodyMat();
+                body.GetComponent<Renderer>().sharedMaterial = BodyMat(style);
                 body.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
 
                 var rends = new Renderer[6];
@@ -187,13 +242,33 @@ namespace Underveil.CoopBoard.Combat
                     q.transform.localRotation = Quaternion.LookRotation(-FaceNormal[f], Mathf.Abs(FaceNormal[f].y) > 0.5f ? Vector3.forward : Vector3.up);
                     q.transform.localScale = Vector3.one * dieSize;
                     var r = q.GetComponent<Renderer>();
-                    r.sharedMaterial = FaceMat(table[f]);
+                    r.sharedMaterial = FaceMat(table[f], style);
                     r.shadowCastingMode = ShadowCastingMode.Off;
                     rends[f] = r;
                 }
                 _dice.Add(die);
                 _faces.Add(rends);
+                if (style != DieStyle.Normal) _auras.Add(BuildAura(i));
             }
+        }
+
+        private Aura BuildAura(int i)
+        {
+            if (_haloSprite == null) _haloSprite = DiceFaceArt.HaloSprite();
+            if (_sparkSprite == null) _sparkSprite = DiceFaceArt.SparkSprite(Color.white);
+            var a = new Aura { root = new GameObject("Aura" + i).transform, sparks = new SpriteRenderer[SparksPerDie] };
+            a.root.SetParent(transform, false);
+            SpriteRenderer Light(string name, Sprite sprite, float z)
+            {
+                var r = new GameObject(name).AddComponent<SpriteRenderer>();
+                r.transform.SetParent(a.root, false);
+                r.transform.localPosition = Vector3.forward * z;
+                r.sprite = sprite;
+                return r;
+            }
+            a.halo = Light("Halo", _haloSprite, dieSize);   // detrás del dado
+            for (int s = 0; s < SparksPerDie; s++) a.sparks[s] = Light("Spark" + s, _sparkSprite, 0f);
+            return a;
         }
 
         private static void Strip(GameObject go)
@@ -204,24 +279,25 @@ namespace Underveil.CoopBoard.Combat
 
         private static Shader Unlit => Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
 
-        private static Material FaceMat(DieFace f)
+        private static Material FaceMat(DieFace f, DieStyle style)
         {
-            if (Mats.TryGetValue(f, out var m) && m != null) return m;
-            m = new Material(Unlit) { name = "M_DieFace_" + f };
-            var tex = DiceFaceArt.Face(f);
+            if (Mats.TryGetValue((f, style), out var m) && m != null) return m;
+            m = new Material(Unlit) { name = $"M_DieFace_{f}_{style}" };
+            var tex = DiceFaceArt.Face(f, style);
             m.SetTexture("_BaseMap", tex);
             m.mainTexture = tex;
             m.SetColor("_BaseColor", Color.white);
-            Mats[f] = m;
+            Mats[(f, style)] = m;
             return m;
         }
 
-        private static Material BodyMat()
+        private static Material BodyMat(DieStyle style)
         {
-            if (_bodyMat != null) return _bodyMat;
-            _bodyMat = new Material(Unlit) { name = "M_DieBody" };
-            _bodyMat.SetColor("_BaseColor", new Color(0.06f, 0.05f, 0.09f));
-            return _bodyMat;
+            if (BodyMats.TryGetValue(style, out var m) && m != null) return m;
+            m = new Material(Unlit) { name = "M_DieBody_" + style };
+            m.SetColor("_BaseColor", style == DieStyle.Normal ? new Color(0.06f, 0.05f, 0.09f) : DiceStyleArt.Body(style));
+            BodyMats[style] = m;
+            return m;
         }
     }
 }

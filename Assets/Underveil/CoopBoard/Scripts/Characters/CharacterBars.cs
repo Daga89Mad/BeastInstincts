@@ -3,16 +3,16 @@ using UnityEngine;
 namespace Underveil.CoopBoard
 {
     /// <summary>
-    /// Barras sobre la cabeza de un personaje: la vida y, en combate, la energía para evolucionar.
+    /// Barras sobre la cabeza de un personaje: la vida y, en combate, el mutágeno y la energía para evolucionar.
     /// Las crea BoardCharacter la primera vez que se le da la vida. Siempre miran a la cámara.
     /// </summary>
     public class CharacterBars : MonoBehaviour
     {
-        private const float Width = 1.15f, HpHeight = 0.14f, EnergyHeight = 0.07f;
-        private static readonly Color Full = new Color(0.3f, 0.95f, 0.45f), Low = new Color(1f, 0.2f, 0.3f), Energy = new Color(1f, 0.8f, 0.25f);
+        private const float Width = 1.15f, HpHeight = 0.14f, EnergyHeight = 0.07f, MutagenHeight = 0.07f;
+        private static readonly Color Full = new Color(0.3f, 0.95f, 0.45f), Low = new Color(1f, 0.2f, 0.3f), Energy = new Color(1f, 0.8f, 0.25f), Mutagen = new Color(0.7f, 0.45f, 1f);
 
-        private Transform _hp, _energy;
-        private GameObject _energyRow;
+        private Transform _hp, _energy, _mutagen;
+        private GameObject _energyRow, _mutagenRow;
         private Material _hpMat;
 
         private void Awake()
@@ -20,11 +20,15 @@ namespace Underveil.CoopBoard
             Quad("HpBack", Width + 0.05f, HpHeight + 0.05f, 0f, 0.03f, new Color(0.03f, 0.02f, 0.05f));
             _hp = Quad("Hp", Width, HpHeight, 0f, 0f, Full);
             _hpMat = _hp.GetComponent<Renderer>().sharedMaterial;
-            float y = -(HpHeight + EnergyHeight) * 0.5f - 0.04f;
+            float y = -(HpHeight + MutagenHeight) * 0.5f - 0.04f;
+            _mutagenRow = Quad("MutagenBack", Width + 0.05f, MutagenHeight + 0.04f, y, 0.03f, new Color(0.03f, 0.02f, 0.05f)).gameObject;
+            _mutagen = Quad("Mutagen", Width, MutagenHeight, y, 0f, Mutagen);
+            y -= (MutagenHeight + EnergyHeight) * 0.5f + 0.03f;
             var back = Quad("EnergyBack", Width + 0.05f, EnergyHeight + 0.04f, y, 0.03f, new Color(0.03f, 0.02f, 0.05f));
             _energyRow = back.gameObject;
             _energy = Quad("Energy", Width, EnergyHeight, y, 0f, Energy);
             SetEnergy(-1f);
+            SetMutagen(-1f);
         }
 
         public void SetHp(float k)
@@ -38,6 +42,13 @@ namespace Underveil.CoopBoard
         {
             _energyRow.SetActive(k >= 0f);
             Fill(_energy, k, EnergyHeight);
+        }
+
+        /// <summary>De 0 a 1. Negativo: sin barra (fuera del combate, donde siempre está lleno).</summary>
+        public void SetMutagen(float k)
+        {
+            _mutagenRow.SetActive(k >= 0f);
+            Fill(_mutagen, k, MutagenHeight);
         }
 
         private static void Fill(Transform t, float k, float height)

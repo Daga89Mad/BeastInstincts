@@ -13,7 +13,7 @@ namespace BeastInstincts.Admin
     ///
     /// Colección: characters/{id}
     /// { id, nombre, raza, evolucion, fuerza, defensa, ataque, magico, defensaMagica,
-    ///   vida, danoEspada, dadosAtaque, dadosDefensa, dadosMagia, dadosHabilidad, actualizado }
+    ///   vida, danoEspada, mutageno, dadosAtaque, dadosDefensa, dadosMagia, dadosHabilidad, actualizado }
     ///
     /// Para activarlo: importa FirebaseAuth y FirebaseFirestore del SDK de Unity, deja
     /// google-services.json / GoogleService-Info.plist en Assets y añade BEAST_FIREBASE en

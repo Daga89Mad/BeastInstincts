@@ -49,7 +49,7 @@ namespace BeastInstincts.Admin
         private RectTransform _listContent;
         private InputField _nombre;
         private Stepper _evolucion, _fuerza, _defensa, _ataque, _magico, _defensaMagica;
-        private Stepper _vida, _danoEspada, _dadosAtaque, _dadosDefensa, _dadosMagia, _dadosHabilidad;
+        private Stepper _vida, _danoEspada, _mutageno, _dadosAtaque, _dadosDefensa, _dadosMagia, _dadosHabilidad;
         private Button _saveButton, _deleteButton;
 
         // ------------------------------------------------------------------ ciclo de vida
@@ -204,6 +204,7 @@ namespace BeastInstincts.Admin
             r.defensaMagica = _defensaMagica.Value;
             r.vida = _vida.Value;
             r.danoEspada = _danoEspada.Value;
+            r.mutageno = _mutageno.Value;
             r.dadosAtaque = _dadosAtaque.Value;
             r.dadosDefensa = _dadosDefensa.Value;
             r.dadosMagia = _dadosMagia.Value;
@@ -224,6 +225,7 @@ namespace BeastInstincts.Admin
             _defensaMagica.Value = r.defensaMagica;
             _vida.Value = r.vida;
             _danoEspada.Value = r.danoEspada;
+            _mutageno.Value = r.mutageno;
             _dadosAtaque.Value = r.dadosAtaque;
             _dadosDefensa.Value = r.dadosDefensa;
             _dadosMagia.Value = r.dadosMagia;
@@ -302,7 +304,7 @@ namespace BeastInstincts.Admin
                 label.text = "<b>" + Escape(record.nombre) + "</b>  <size=22>" + RazaInfo.DisplayName(record.raza) +
                              " · Evo " + record.evolucion + "</size>\n<size=22>FUE " + record.fuerza + "   DEF " +
                              record.defensa + "   ATQ " + record.ataque + "   MAG " + record.magico + "   DMG " +
-                             record.defensaMagica + "   ·   Vida " + record.vida + "   Dados " + record.dadosAtaque + "/" +
+                             record.defensaMagica + "   ·   Vida " + record.vida + "   Mut " + record.mutageno + "   Dados " + record.dadosAtaque + "/" +
                              record.dadosDefensa + "/" + record.dadosMagia + "/" + record.dadosHabilidad + "</size>";
                 var lr = (RectTransform)label.transform;
                 lr.offsetMin = new Vector2(24, 4);
@@ -424,7 +426,7 @@ namespace BeastInstincts.Admin
             var next = NewButton("RazaNext", row, ">", 36, field, () => CycleRaza(1));
             Layout(next.gameObject, preferredWidth: 96);
 
-            _evolucion = NewStepper(form, "Evolución", 0, CharacterRecord.MaxEvolucion);
+            NewStepperPair(form, "Evolución", 0, CharacterRecord.MaxEvolucion, out _evolucion, FichaCombate.NombreMutageno, 1, CharacterRecord.MaxStat, out _mutageno);
             _fuerza = NewStepper(form, "Fuerza", CharacterRecord.MinStat, CharacterRecord.MaxStat);
             _defensa = NewStepper(form, "Defensa", CharacterRecord.MinStat, CharacterRecord.MaxStat);
             _ataque = NewStepper(form, "Ataque", CharacterRecord.MinStat, CharacterRecord.MaxStat);

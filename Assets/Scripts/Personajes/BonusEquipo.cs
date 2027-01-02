@@ -16,7 +16,7 @@ namespace BeastInstincts.Personajes
 {
     public class BonusEquipo
     {
-        public int vida, danoEspada, dadosAtaque, dadosDefensa, dadosMagia, dadosHabilidad;
+        public int vida, danoEspada, mutageno, dadosAtaque, dadosDefensa, dadosMagia, dadosHabilidad;
 
         static readonly Dictionary<string, BonusEquipo> Tabla = new Dictionary<string, BonusEquipo>();
 
@@ -66,6 +66,7 @@ namespace BeastInstincts.Personajes
                 if (b == null) continue;
                 f.vida += b.vida;
                 f.danoEspada += b.danoEspada;
+                f.mutageno += b.mutageno;
                 f.dadosAtaque = FichaCombate.Dados(f.dadosAtaque + b.dadosAtaque);
                 f.dadosDefensa = FichaCombate.Dados(f.dadosDefensa + b.dadosDefensa);
                 f.dadosMagia = FichaCombate.Dados(f.dadosMagia + b.dadosMagia);
@@ -80,6 +81,7 @@ namespace BeastInstincts.Personajes
             var t = new List<string>();
             if (vida != 0) t.Add($"+{vida} vida");
             if (danoEspada != 0) t.Add($"+{danoEspada} daño");
+            if (mutageno != 0) t.Add($"+{mutageno} {FichaCombate.NombreMutageno.ToLower()}");
             Dado(t, dadosAtaque, "ataque");
             Dado(t, dadosDefensa, "defensa");
             Dado(t, dadosMagia, "magia");

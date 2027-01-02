@@ -192,7 +192,7 @@ namespace BeastInstincts.Salas
             bool evo = _verEvolucion[i] && p != null;
             var f = p?.AApariencia().CombatStats(evo);   // con los bonus del equipamiento
             _detalles[i].text = p == null ? ""
-                : $"{(evo ? "Evolución: se consigue en combate" : Detalle(p))}\nNivel {p.nivel} · Vida {f.vida} · Daño {f.danoEspada}\n" +
+                : $"{(evo ? "Evolución: se consigue en combate" : Detalle(p))}\nNivel {p.nivel} · Vida {f.vida} · Daño {f.danoEspada} · {FichaCombate.NombreMutageno} {f.mutageno}\n" +
                   $"Dados: ataque {f.dadosAtaque} · defensa {f.dadosDefensa}\nmagia {f.dadosMagia} · habilidad {f.dadosHabilidad}";
             TextoBoton(_btnEvolucion[i], evo ? "VER FORMA BASE" : "VER EVOLUCIÓN");
             MostrarEnVista(i, p, evo);

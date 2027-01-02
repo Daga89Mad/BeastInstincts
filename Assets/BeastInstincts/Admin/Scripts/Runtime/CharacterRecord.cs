@@ -64,6 +64,8 @@ namespace BeastInstincts.Admin
         public int vida;
         /// <summary>Vida que quita cada espada.</summary>
         public int danoEspada;
+        /// <summary>Máximo del recurso que gastan la magia y la habilidad.</summary>
+        public int mutageno;
         public int dadosAtaque, dadosDefensa, dadosMagia, dadosHabilidad;
 
         /// <summary>Última modificación (segundos Unix, UTC).</summary>
@@ -73,13 +75,13 @@ namespace BeastInstincts.Admin
 
         public FichaCombate Ficha() => new FichaCombate
         {
-            vida = vida, danoEspada = danoEspada,
+            vida = vida, danoEspada = danoEspada, mutageno = mutageno,
             dadosAtaque = dadosAtaque, dadosDefensa = dadosDefensa, dadosMagia = dadosMagia, dadosHabilidad = dadosHabilidad
         };
 
         public void SetFicha(FichaCombate f)
         {
-            vida = f.vida; danoEspada = f.danoEspada;
+            vida = f.vida; danoEspada = f.danoEspada; mutageno = f.mutageno;
             dadosAtaque = f.dadosAtaque; dadosDefensa = f.dadosDefensa; dadosMagia = f.dadosMagia; dadosHabilidad = f.dadosHabilidad;
         }
 
@@ -114,6 +116,7 @@ namespace BeastInstincts.Admin
             defensaMagica = ClampStat(defensaMagica);
             vida = Math.Max(1, ClampStat(vida));
             danoEspada = Math.Max(1, ClampStat(danoEspada));
+            mutageno = Math.Max(1, ClampStat(mutageno));
             dadosAtaque = FichaCombate.Dados(dadosAtaque);
             dadosDefensa = FichaCombate.Dados(dadosDefensa);
             dadosMagia = FichaCombate.Dados(dadosMagia);
@@ -144,6 +147,7 @@ namespace BeastInstincts.Admin
                 { "defensaMagica", defensaMagica },
                 { "vida", vida },
                 { "danoEspada", danoEspada },
+                { "mutageno", mutageno },
                 { "dadosAtaque", dadosAtaque },
                 { "dadosDefensa", dadosDefensa },
                 { "dadosMagia", dadosMagia },
@@ -165,6 +169,7 @@ namespace BeastInstincts.Admin
             r.defensaMagica = GetInt(d, "defensaMagica");
             r.vida = GetInt(d, "vida");
             r.danoEspada = GetInt(d, "danoEspada");
+            r.mutageno = GetInt(d, "mutageno");
             r.dadosAtaque = GetInt(d, "dadosAtaque");
             r.dadosDefensa = GetInt(d, "dadosDefensa");
             r.dadosMagia = GetInt(d, "dadosMagia");
@@ -224,13 +229,16 @@ namespace BeastInstincts.Admin
 
         /// <summary>
         /// Completa los registros guardados antes de que existieran los dados: les pone su ficha de combate y deja escrito
-        /// en cada evolución el doble de lo que tiene ahora su forma base. Solo toca registros sin dados, así que no pisa
-        /// lo que se ajuste después. Devuelve los que hay que guardar.
+        /// en cada evolución el doble de lo que tiene ahora su forma base. Solo toca registros sin dados o sin mutágeno, así
+        /// que no pisa lo que se ajuste después. Devuelve los que hay que guardar.
         /// </summary>
         public static List<CharacterRecord> Upgrade(List<CharacterRecord> records)
         {
+            // Registros con dados pero de antes de que existiera el mutágeno: solo se les pone ese valor
+            var changed = records.FindAll(r => r.HasCombatData && r.mutageno <= 0);
+            foreach (var r in changed) r.mutageno = r.evolucion > 0 ? FichaCombate.MutagenoEvolucion : FichaCombate.MutagenoBase;
+
             var old = records.FindAll(r => !r.HasCombatData);
-            if (old.Count == 0) return old;
             foreach (var r in old) r.SetFicha(r.evolucion > 0 ? FichaCombate.Evolucion() : FichaCombate.Base());
             foreach (var p in Pairs)
             {
@@ -254,6 +262,7 @@ namespace BeastInstincts.Admin
                 evo.defensaMagica = from.defensaMagica * 2;
                 evo.Clamp();
             }
+            old.AddRange(changed);
             return old;
         }
 

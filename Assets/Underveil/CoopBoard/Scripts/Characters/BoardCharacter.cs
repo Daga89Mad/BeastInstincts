@@ -102,8 +102,8 @@ namespace Underveil.CoopBoard
         public bool Fallen { get; private set; }
         public bool Evolved { get; private set; }
 
-        /// <summary>Barra de vida sobre la cabeza. 'energy' de 0 a 1 en combate; negativo = sin barra de energía.</summary>
-        public void SetBars(int hp, int maxHp, float energy = -1f)
+        /// <summary>Barra de vida sobre la cabeza. 'energy' y 'mutagen' de 0 a 1 en combate; negativo = sin esa barra.</summary>
+        public void SetBars(int hp, int maxHp, float energy = -1f, float mutagen = -1f)
         {
             if (_bars == null)
             {
@@ -113,6 +113,7 @@ namespace Underveil.CoopBoard
             }
             _bars.SetHp(maxHp > 0 ? (float)hp / maxHp : 0f);
             _bars.SetEnergy(energy);
+            _bars.SetMutagen(mutagen);
         }
 
         /// <summary>Pasa a la forma evolucionada o vuelve a la base. Quien no tiene modelo de evolución crece.</summary>

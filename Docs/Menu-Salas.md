@@ -120,7 +120,7 @@ partida: {
   "jefe-<escena>": {
     <uid>: { activo, desdeRonda, luchadores: [0, 2], escena, pos, tiradas: [acción y dados de cada personaje],
              lastEndedRound, ... },
-    _estado: "{round, bossHp, fighters: [{id, hp, fled, energy, evolved}]}"   // tras la última ronda resuelta
+    _estado: "{round, bossHp, fighters: [{id, hp, fled, energy, mutagen, evolved}]}"   // tras la última ronda resuelta
   }
 }
 salasDescubiertas: ["CoopDungeon3D", ...]   // salas del mapa que ha visto cualquiera de los dos
@@ -172,19 +172,32 @@ porcentaje de la vida máxima (`TrapRules`). Con 0 PV el personaje cae al suelo,
 
 - **Dados.** Cada personaje tiene dados de ataque, defensa, magia y habilidad (`FichaCombate`): 2 de cada
   en el nivel 1 y uno más por nivel (`PersonajeJugador.nivel`; todavía nada lo sube). Atacar lanza los de ataque y
-  Defender los de defensa. Magia y habilidad se guardan, pero aún no tienen acción. Tope: 8 dados.
-- **Enemigos.** Jefes de planta 3 dados y 30 de daño por espada; jefe final 5 dados y 25 (`DungeonWorld.Bosses`), criaturas y drones 2 (`DungeonCatalog`).
+  Defender los de defensa. Magia lanza los suyos. Magia y Habilidad gastan mutágeno. Tope: 8 dados.
+- **Mutágeno.** Cada personaje tiene un máximo (`FichaCombate.mutageno`: 100, y 200 evolucionado) y empieza lleno cada combate.
+  Recupera 5 por ronda. El equipo puede subir el máximo (`BonusEquipo.mutageno`).
+- **Magia.** Es un ataque: los escudos paran las espadas igual, pero cada una quita 1,5 veces más. Gasta 30 (`CombatRules`).
+- **Habilidades** (`RaceSkills`). Dos por raza y una común, a elegir una cada vez. Gastan de 70 a 90 y los escudos no las paran. Se tira
+  un solo dado: con garras hace su efecto y con una raya falla y gasta la mitad (`CombatRules.SkillFailPercent`). Cada una tiene su coste, su
+  fuerza y su acierto (`hitPercent`, 50 % en todas: 3 caras con garras). Quien la usa no ataca ni se defiende esa ronda.
+  - Cánidos: Aullido (equipo +8 de daño por espada todo el combate) y Presa (el enemigo no actúa esa ronda).
+  - Felinos: Emboscada (100 de daño y esquiva todo esa ronda) y Garras afiladas (+16 de daño por espada suyo todo el combate).
+  - Homínidos: Meditación (cura al equipo un 15 % de su vida) y Despertar (levanta a un caído con el 50 %).
+  - Úrsidos: Muralla (nadie del equipo recibe daño esa ronda) y Piel de piedra (equipo +1 escudo al defenderse todo el combate).
+  - Todas: Instinto salvaje (120 de daño). Mustélidos y falcónidos solo tienen esta.
+  - Los dados de habilidad del personaje no se lanzan: la fuerza escrita es con 2, y cada dado más la sube a la mitad.
+  - Los dados de magia y de habilidad tienen su propio aspecto (`DiceStyleArt`): cristal morado con runas y piedra con garras verdes.
+- **Enemigos.** Jefes de planta 3 dados y 35 de daño por espada; jefe final 5 dados y 28 (`DungeonWorld.Bosses`), criaturas y drones 2 (`DungeonCatalog`).
 - **Energía.** Cada dado con espada del enemigo que ataca a un personaje le suma 1, aunque la pare con escudos. Las
   espadas que saca él al atacar no suman. Con 12 (`CombatRules.EnergyToEvolve`) sale el botón Evolucionar.
 - **Evolución.** No gasta la acción y dura hasta el final del combate. Usa la ficha del registro evolucionado: un dado
   más de cada tipo y el doble de vida, daño por espada y atributos, escrito como valor fijo. La vida que le quedaba
   conserva la proporción. Los cinco atributos (fuerza, defensa...) aún no intervienen en el combate.
-- **Equipamiento.** Cada pieza puede sumar vida, daño por espada o dados a la ficha, en la forma base y en la evolución
+- **Equipamiento.** Cada pieza puede sumar vida, daño por espada, mutágeno o dados a la ficha, en la forma base y en la evolución
   (`BonusEquipo`; el bonus se calcula al leer la ficha y no se guarda). De momento solo suman los trajes: Conejo Mecha
   +20 vida, Túnica Rúnica +1 dado de magia, Centinela +4 daño, Steampunk +1 dado de habilidad, Nómada +10 vida y +1 daño,
   Ninja +1 daño y +1 dado de habilidad. El mismo traje tiene un id por raza, pero el mismo nombre y bonus.
 - **Dónde se ajusta.** En la escena de administrador (colección `characters`). Al abrirla, los registros que no
-  tenían dados se completan y sus evoluciones pasan a valer el doble que su forma base. Las fichas se copian en la sala
+  tenían dados o mutágeno se completan y sus evoluciones pasan a valer el doble que su forma base. Las fichas se copian en la sala
   al pulsar EMPEZAR. Si no se puede leer la colección se usan los valores de `CharacterSeedData`, así que las reglas de
   Firestore tienen que dejar leer `characters` a los jugadores (abajo).
 - **Caídos.** Con 0 PV el personaje queda en el suelo, también al volver al tablero, y se salta su turno. En combate lo
