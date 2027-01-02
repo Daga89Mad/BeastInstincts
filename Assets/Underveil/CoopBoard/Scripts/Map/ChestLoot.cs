@@ -37,7 +37,7 @@ namespace Underveil.CoopBoard
         public int weight;
         public LootEffect effect;
         public int amount;
-        /// <summary>Solo Gear: "cuerpo", "cabeza", "pies" o "armas" (los huecos de Equipamiento).</summary>
+        /// <summary>Solo Gear: "cuerpo" o "armas" (los huecos de Equipamiento).</summary>
         public string slot;
         /// <summary>Solo Relic: dinero que vale al venderla.</summary>
         public int value;
@@ -70,12 +70,9 @@ namespace Underveil.CoopBoard
             Use("desfibrilador",   "Desfibrilador de Chatarra",  3, LootEffect.Revive, 50,      "Levanta a un compañero K.O. con la mitad de sus PV."),
             Use("radar_ecos",      "Radar de Ecos",              4, LootEffect.RevealFloor, 1,  "Descubre en el mapa todas las salas de la planta."),
             // Ropa y armas
-            Gear("chaqueta_saqueador", "Chaqueta de Saqueador",      4, "cuerpo", "Cuero remendado con placas de dron."),
-            Gear("mascara_filtro",     "Máscara de la Zona Gris",    3, "cabeza", "Filtra el aire de las ruinas."),
-            Gear("botas_gravitatorias", "Botas Gravitatorias",       3, "pies",   "Aún les queda carga de antes del desastre."),
-            Gear("garras_hidraulicas", "Garras Hidráulicas",         3, "armas",  "Piezas de taller convertidas en zarpas."),
-            Gear("katana_neon",        "Katana de Neón Roto",        2, "armas",  "El filo parpadea, pero corta."),
-            Gear("casco_titan",        "Casco del Último Titán",     1, "cabeza", "De un guardián de los túneles."),
+            Gear("chaqueta_saqueador", "Chaqueta de Saqueador",      7, "cuerpo", "Cuero remendado con placas de dron."),
+            Gear("garras_hidraulicas", "Garras Hidráulicas",         6, "armas",  "Piezas de taller convertidas en zarpas."),
+            Gear("katana_neon",        "Katana de Neón Roto",        3, "armas",  "El filo parpadea, pero corta."),
             Gear("exotraje_colmena",   "Exotraje Colmena",           1, "cuerpo", "Mil celdas de blindaje inteligente."),
             Gear("baston_satelite",    "Bastón del Satélite Caído",  1, "armas",  "Todavía recibe señal de la órbita."),
             // Reliquias para vender

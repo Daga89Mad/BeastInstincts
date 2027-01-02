@@ -78,9 +78,7 @@ namespace Underveil.CharacterCreation
         [Header("Anclajes de equipamiento")]
         public List<SlotAnchor> anchors = new List<SlotAnchor>
         {
-            new SlotAnchor { slot = EquipmentSlot.Cabeza, normalizedPosition = new Vector3(0.5f, 0.97f, 0.5f) },
             new SlotAnchor { slot = EquipmentSlot.Cuerpo, normalizedPosition = new Vector3(0.5f, 0.55f, 0.5f) },
-            new SlotAnchor { slot = EquipmentSlot.Pies,   normalizedPosition = new Vector3(0.5f, 0.02f, 0.5f) },
             new SlotAnchor { slot = EquipmentSlot.Armas,  normalizedPosition = new Vector3(0.92f, 0.45f, 0.6f) },
         };
 

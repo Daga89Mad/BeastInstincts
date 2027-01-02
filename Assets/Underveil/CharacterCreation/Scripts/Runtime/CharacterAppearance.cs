@@ -17,8 +17,6 @@ namespace Underveil.CharacterCreation
         public bool evolved;
         public string colorId;
         public string bodyItemId;
-        public string headItemId;
-        public string feetItemId;
         public string weaponItemId;
         public long createdAtUnix;
 
@@ -32,7 +30,7 @@ namespace Underveil.CharacterCreation
         {
             var f = evolvedForm ? evolvedStats : stats;
             f = (f != null && f.Valida ? f : FichasPersonajes.De(modelId, evolvedForm)).ConNivel(level);
-            return BonusEquipo.Sumar(f, bodyItemId, headItemId, feetItemId, weaponItemId);
+            return BonusEquipo.Sumar(f, bodyItemId, weaponItemId);
         }
 
         public string GetItemId(EquipmentSlot slot)
@@ -40,8 +38,6 @@ namespace Underveil.CharacterCreation
             switch (slot)
             {
                 case EquipmentSlot.Cuerpo: return bodyItemId;
-                case EquipmentSlot.Cabeza: return headItemId;
-                case EquipmentSlot.Pies: return feetItemId;
                 default: return weaponItemId;
             }
         }
@@ -51,8 +47,6 @@ namespace Underveil.CharacterCreation
             switch (slot)
             {
                 case EquipmentSlot.Cuerpo: bodyItemId = id; break;
-                case EquipmentSlot.Cabeza: headItemId = id; break;
-                case EquipmentSlot.Pies: feetItemId = id; break;
                 default: weaponItemId = id; break;
             }
         }

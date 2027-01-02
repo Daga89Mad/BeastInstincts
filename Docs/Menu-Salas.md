@@ -37,7 +37,7 @@ Firestore: `Jugadores/{uid}/Personajes/{modelo}`
 
 ```
 { modelo, familia, nombre, nivel, evolucionado (siempre false), color,
-  equipamiento: { cuerpo, cabeza, pies, armas }, activo, actualizado }
+  equipamiento: { cuerpo, armas }, activo, actualizado }
 ```
 
 ## Salas y SeleccionEquipo
